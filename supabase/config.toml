@@ -1,0 +1,9 @@
+project_id = "pediabaretto"
+
+[auth]
+# Ci si registra solo dalla funzione, con il codice d'invito.
+enable_signup = false
+
+[functions.baretto]
+# Il token lo controlla la funzione: la registrazione arriva senza.
+verify_jwt = false

@@ -1,2 +1,5 @@
 data/
 node_modules/
+supabase/functions/_shared/gioco/
+supabase/.temp/
+supabase/.branches/

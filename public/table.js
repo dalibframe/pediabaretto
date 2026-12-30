@@ -1,5 +1,6 @@
 // La schermata del tavolo: attesa, gioco, conteggio, fine partita. E la moviola, che usa lo stesso panno.
-import { ask } from './net.js';
+import { ask, online } from './net.js';
+import { toSvg } from './qr.js';
 import { h, avatar, icon, toast, oops, dialog, confirmBox, copy, signed, GAMES, goal } from './ui.js';
 import { Felt } from './felt.js';
 import { cardUrl, cardName, suitUrl } from './cards.js';
@@ -211,10 +212,11 @@ export class TableScreen {
 }
 
 export function shareBox(state, code = null) {
-  const urls = state.lobby.urls.map(u => (code ? `${u}/#/t/${code}` : u)), img = h('img.qr', { alt: 'Codice QR con l’indirizzo', width: 220, height: 220 });
-  const show = u => { img.src = `/qr.svg?u=${encodeURIComponent(u)}`; };
+  const basi = online ? [location.origin + location.pathname.replace(/\/(index\.html)?$/, '')] : state.lobby.urls;
+  const urls = basi.map(u => (code ? `${u}/#/t/${code}` : u)), img = h('img.qr', { alt: 'Codice QR con l’indirizzo', width: 220, height: 220 });
+  const show = u => { img.src = `data:image/svg+xml,${encodeURIComponent(toSvg(u))}`; };
   show(urls[0]);
-  dialog(code ? 'Vieni al tavolo' : 'Fai entrare qualcuno', h('p', {}, 'Inquadra il codice col telefono, o apri l’indirizzo da un computer sulla stessa rete.'), h('div.center', {}, img),
+  dialog(code ? 'Vieni al tavolo' : 'Fai entrare qualcuno', h('p', {}, online ? 'Inquadra il codice col telefono, o manda l’indirizzo a chi vuoi.' : 'Inquadra il codice col telefono, o apri l’indirizzo da un computer sulla stessa rete.'), h('div.center', {}, img),
     urls.map(u => h('div.url', {}, h('code', { onclick: () => show(u) }, u), h('button.ghost', { type: 'button', onclick: () => copy(u) }, 'Copia'))));
 }
 

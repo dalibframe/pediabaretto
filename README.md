@@ -1,17 +1,21 @@
 # PediaBaretto
 
-Briscola, scopa e tressette in LAN. Uno ospita sul suo PC, gli altri entrano dal browser, anche dal telefono. Non serve internet e l'unica cosa da installare è Node, solo sul PC che ospita.
+Briscola, scopa e tressette nel browser, anche dal telefono. Si gioca in due modi, con lo stesso codice:
+
+- **in LAN**: uno ospita sul suo PC con Node, gli altri entrano dalla stessa rete. Non serve internet.
+- **online**: le pagine stanno su GitHub Pages, il resto su Supabase. Nessun PC da tenere acceso.
 
 ![Una partita di tressette in quattro](docs/tavolo.png)
 
-- [Giocare](#giocare)
+- [Giocare in LAN](#giocare-in-lan)
+- [Metterlo online](#metterlo-online)
 - [Che framework usa](#che-framework-usa)
 - [Architettura](#architettura)
 - [Come funziona, pezzo per pezzo](#come-funziona-pezzo-per-pezzo)
 - [Sicurezza e limiti](#sicurezza-e-limiti)
 - [Metterci le mani](#metterci-le-mani)
 
-## Giocare
+## Giocare in LAN
 
 Serve [Node.js](https://nodejs.org) 22.13 o successivo.
 
@@ -40,9 +44,53 @@ Cosa c'è:
 - **Come al bar**: i segni al compagno nella briscola a coppie, busso, striscio e volo a tressette, il pugno sul tavolo per chi dorme.
 - **Storico**: partite, testa a testa, classifica per gioco (contano solo le partite tra umani), medaglie e moviola a carte scoperte.
 
+## Metterlo online
+
+Serve un progetto [Supabase](https://supabase.com) (basta il piano gratuito) e Node sul PC da cui si pubblica.
+
+**1. Supabase.** Il codice del progetto è nell'indirizzo della dashboard (`supabase.com/dashboard/project/<codice>`).
+
+```sh
+npx supabase login
+npx supabase link --project-ref <codice>
+npx supabase db push                                         # crea le tabelle
+npx supabase secrets set BARETTO_CODICE=<codice-d-invito>    # chi ce l'ha può registrarsi
+npm run supabase                                             # pubblica la funzione
+```
+
+Il codice d'invito sceglilo lungo: è l'unica cosa che tiene fuori gli estranei. Per chiudere le registrazioni: `npx supabase secrets unset BARETTO_CODICE`.
+
+Nella dashboard, poi:
+
+- *Authentication → Sign In / Providers*: spegni **Allow new users to sign up**
+- *Realtime → Settings*: spegni **Allow public access**
+
+**2. GitHub.** In *Settings → Pages* scegli **GitHub Actions** come sorgente. In *Settings → Secrets and variables → Actions → Variables* aggiungi:
+
+| Variabile | Valore |
+| --- | --- |
+| `SUPABASE_URL` | `https://<codice>.supabase.co` |
+| `SUPABASE_KEY` | la chiave **publishable** (*Settings → API Keys*) |
+
+Sono valori pubblici, che finiscono nel browser. La chiave *secret* invece non va messa da nessuna parte: la funzione la riceve già da Supabase.
+
+**3. Pubblica.** *Actions → Pages → Run workflow*. Da lì in poi le pagine si aggiornano a ogni push su `main`; la funzione con `npm run supabase`, le tabelle con `npx supabase db push`.
+
+Cose da sapere:
+
+- un progetto gratuito **va in pausa dopo una settimana senza attività**: si riattiva dalla dashboard
+- una partita di tressette in quattro, con due persone e due bot, fa tra 130 e 170 chiamate alla funzione; il piano gratuito ne comprende 500.000 al mese
+- lo storico della LAN e quello online sono separati
+- password dimenticata: dall'editor SQL di Supabase
+
+```sql
+update auth.users set encrypted_password = extensions.crypt('nuova-password', extensions.gen_salt('bf'))
+where id = (select uid from baretto.players where lower(name) = lower('Nome'));
+```
+
 ## Che framework usa
 
-Nessuno. In `package.json` non ci sono dipendenze: niente `npm install`, niente build, niente `node_modules`. Si clona e si avvia.
+Nessuno. In LAN non ci sono dipendenze: niente `npm install`, niente build, niente `node_modules`. Si clona e si avvia. Online si aggiungono solo la libreria di Supabase, inclusa in `public/vendor/`, e il driver Postgres della funzione.
 
 | Serve per | Di solito | Qui |
 | --- | --- | --- |
@@ -51,7 +99,7 @@ Nessuno. In `package.json` non ci sono dipendenze: niente `npm install`, niente 
 | Database | PostgreSQL, un ORM | SQLite incluso in Node, `node:sqlite` |
 | Interfaccia | Angular, React | moduli ES nativi e una funzione `h()` che crea gli elementi |
 | Build | webpack, Vite | nessuna: il browser carica i sorgenti |
-| Codici QR | una libreria | `src/qr.js` |
+| Codici QR | una libreria | `public/qr.js` |
 | Grafica e suoni | immagini e file audio | SVG generati dal codice, WebAudio |
 | Test | Jest, Karma | `node:test` |
 
@@ -60,6 +108,8 @@ Nessuno. In `package.json` non ci sono dipendenze: niente `npm install`, niente 
 **Quanto costa.** WebSocket e QR sono codice nostro da mantenere, e l'interfaccia aggiorna il DOM a mano. Per un prodotto vero, con più persone al lavoro, sceglieremmo un framework e librerie collaudate.
 
 ## Architettura
+
+### In LAN
 
 Un solo processo Node serve le pagine, tiene le partite in memoria e scrive su un file SQLite. **Il server decide tutto; il browser disegna e chiede.**
 
@@ -98,6 +148,35 @@ Tre livelli, ognuno ignaro di quello sopra:
 2. **Partita** (`match.js`): mette in fila le smazzate fino al traguardo e prepara quello che ciascuno può vedere.
 3. **Sala** (`baretto.js`): persone, tavoli, inviti, timer, bot, salvataggi.
 
+### Online
+
+```mermaid
+flowchart LR
+  B["Browser"]
+  P["GitHub Pages<br/>public/"]
+  subgraph sb["Supabase"]
+    AUTH["Auth<br/>nome e password"]
+    F["funzione baretto<br/>mondo.js + src/"]
+    PG[("Postgres<br/>schema baretto")]
+    RT["Realtime<br/>canali privati"]
+  end
+  P -->|pagine| B
+  B -->|accesso| AUTH
+  B -->|comandi| F
+  F <--> PG
+  PG --> RT
+  RT -->|eventi| B
+```
+
+Supabase non tiene acceso un processo, quindi la sala non può vivere in memoria. A ogni comando la funzione carica giocatori e tavoli da Postgres, li passa alla **stessa** classe `Baretto` della LAN, salva quello che è cambiato e avvisa gli altri. È tutto in una transazione, e una riga bloccata fa passare i comandi uno alla volta.
+
+- **I tempi**: quando tocca a un bot o scade un turno, è il browser di chi è al tavolo a bussare (`tick`). Il server controlla che sia davvero ora e decide lui la mossa. Se non c'è nessuno la partita aspetta, come in LAN.
+- **Gli eventi**: due canali privati a testa, la sala e il proprio. Una regola sul database impedisce di ascoltare quello degli altri, dove passano le loro carte.
+- **I messaggi persi**: Realtime non garantisce la consegna. Ogni stato è numerato e ogni 20 secondi il browser dice l'ultimo che ha visto; se gliene manca uno, il server glielo rimanda.
+- **Chi cade**: è considerato scollegato dopo 75 secondi di silenzio, contro i pochi istanti della LAN.
+
+### I file
+
 | File | Contenuto |
 | --- | --- |
 | `server.js` | avvio, opzioni, file statici, indirizzi di rete |
@@ -106,15 +185,20 @@ Tre livelli, ognuno ignaro di quello sopra:
 | `src/match.js` | punteggio, vista di ciascun giocatore, moviola |
 | `src/tricks.js`, `src/scopa.js` | regole: briscola e tressette, scopa |
 | `src/bot.js` | i bot |
-| `src/db.js`, `src/badges.js` | archivio, classifica, medaglie |
-| `src/qr.js` | codici QR, in SVG e per il terminale |
-| `public/app.js`, `public/net.js` | navigazione, stato, connessione |
+| `src/db.js` | archivio SQLite, per la LAN |
+| `src/elo.js`, `src/badges.js` | classifica e medaglie |
+| `supabase/migrations/` | tabelle e permessi, per la versione online |
+| `supabase/functions/_shared/mondo.js` | la sala su Postgres: carica, gioca, salva, avvisa |
+| `supabase/functions/baretto/index.ts` | la funzione: accessi, limiti, connessione al database |
+| `public/app.js` | navigazione e stato |
+| `public/net.js` | sceglie la connessione secondo `config.js`: `lan.js` o `online.js` |
+| `public/qr.js` | codici QR, in SVG e per il terminale |
 | `public/pages.js`, `public/table.js` | le pagine; il tavolo e la moviola |
 | `public/felt.js`, `public/cards.js` | il panno animato; il mazzo disegnato in SVG |
 
 ## Come funziona, pezzo per pezzo
 
-### Una mossa
+### Una mossa, in LAN
 
 ```mermaid
 sequenceDiagram
@@ -160,17 +244,17 @@ Girano nel processo del server, che conosce tutte le carte, ma non le usano: `im
 | svegli | 8 mani immaginate |
 | spietati | fino a 400 mani, entro circa 110 ms |
 
-Il calcolo blocca il processo per quel tempo. Con pochi tavoli non si nota; con decine andrebbe spostato in un worker.
+Il calcolo blocca il processo per quel tempo, e online tiene in attesa gli altri comandi. Con pochi tavoli non si nota; con decine andrebbe ripensato.
 
 ### Chi cade e chi se ne va
 
-- **Cade la linea**: il browser si ricollega da solo. Se tocca a chi è caduto, dopo 25 secondi dalla disconnessione gioca un bot finché non torna.
+- **Cade la linea**: il browser si ricollega da solo. Se tocca a chi è caduto, dopo 25 secondi (online circa 75) gioca un bot finché non torna.
 - **Si alza**: in due perde; in tre o quattro continua un bot al suo posto.
 - **Non c'è più nessuno**: la partita si ferma e aspetta, fino a 12 ore.
 
 ### I dati
 
-Un file SQLite. Le tabelle si creano da sole al primo avvio.
+In LAN un file SQLite, con le tabelle create al primo avvio. Online le stesse tabelle su Postgres, più `stato` (inviti e numero dell'ultimo comando); gli accessi li tiene Supabase Auth.
 
 | Tabella | Contenuto |
 | --- | --- |
@@ -181,7 +265,7 @@ Un file SQLite. Le tabelle si creano da sole al primo avvio.
 | `chat` | chat della sala; quella del tavolo sta con il tavolo |
 | `live` | tavoli aperti, in JSON |
 
-Il file si chiama `circolo.db`, e nel browser le chiavi iniziano con `circolo.`, perché all'inizio il gioco si chiamava Il Circolo. Rinominarli farebbe perdere partite e accessi a chi già gioca.
+In LAN il file si chiama `circolo.db`, e nel browser le chiavi iniziano con `circolo.`, perché all'inizio il gioco si chiamava Il Circolo. Rinominarli farebbe perdere partite e accessi a chi già gioca.
 
 ### L'interfaccia
 
@@ -191,9 +275,15 @@ Il file si chiama `circolo.db`, e nel browser le chiavi iniziano con `circolo.`,
 
 ## Sicurezza e limiti
 
-**È pensato per una rete di casa o d'ufficio: non va esposto su internet.** Il traffico è in chiaro (HTTP), quindi il PIN non deve essere uno che usi altrove.
+**La versione LAN non va esposta su internet**: il traffico è in chiaro (HTTP), quindi il PIN non deve essere uno che usi altrove. Per giocare da fuori c'è la versione online.
 
-Cosa c'è:
+Online:
+
+- HTTPS ovunque, password di almeno 8 caratteri tenute da Supabase Auth, registrazione solo con il codice d'invito
+- le tabelle stanno in uno schema non esposto, senza permessi per i giocatori: ci arriva solo la funzione
+- chi amministra il progetto Supabase può vedere tutto, comprese le carte delle partite in corso
+
+In LAN:
 
 - PIN salvati con scrypt e sale; dei token di sessione si salva solo l'hash
 - un minuto di blocco dopo cinque PIN sbagliati
@@ -201,9 +291,9 @@ Cosa c'è:
 - limite ai messaggi per connessione e alla loro dimensione
 - WebSocket rifiutato se la pagina viene da un altro sito, Content Security Policy, file serviti solo da `public/`
 
-Cosa non c'è:
+Cosa non c'è, in LAN:
 
-- **HTTPS**: servirebbe un proxy davanti
+- **HTTPS**
 - **difesa da chi ospita**: ha il file dell'archivio, e lì ci sono anche le carte delle partite in corso
 - **più server insieme**: i tavoli vivono nella memoria di un solo processo
 
@@ -211,6 +301,7 @@ Cosa non c'è:
 
 ```sh
 npm test                               # tutti i test
+npm install                            # serve solo ai test della versione Supabase, che altrimenti si saltano
 node --test test/motori.test.js        # solo regole e bot
 node --watch server.js --data /tmp/x   # si riavvia a ogni modifica, archivio a parte
 BARETTO_SPEED=0.2 node server.js       # tempi e pause più corti
@@ -218,7 +309,7 @@ BARETTO_SPEED=0.2 node server.js       # tempi e pause più corti
 
 I file in `public/` non richiedono riavvio: basta ricaricare la pagina.
 
-I test coprono le regole, partite casuali fino in fondo per ogni gioco e formato, il segreto delle carte e il server vero con client WebSocket. Non coprono l'interfaccia nel browser, che va provata a mano.
+I test coprono le regole, partite casuali fino in fondo per ogni gioco e formato, il segreto delle carte il server vero con client WebSocket, e la versione Supabase su un Postgres incorporato, permessi compresi. Non coprono l'interfaccia nel browser, che va provata a mano.
 
 **Aggiungere un gioco**
 
@@ -231,4 +322,4 @@ I test coprono le regole, partite casuali fino in fondo per ogni gioco e formato
 
 ## Licenze
 
-I caratteri Caprasimo e DM Sans sono distribuiti con licenza SIL OFL 1.1 (testi in `public/fonts/`). Carte, figure e icone sono originali.
+`public/vendor/supabase.js` è [supabase-js](https://github.com/supabase/supabase-js) 2.121.0, licenza MIT. I caratteri Caprasimo e DM Sans sono distribuiti con licenza SIL OFL 1.1 (testi in `public/fonts/`). Carte, figure e icone sono originali.

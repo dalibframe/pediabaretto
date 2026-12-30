@@ -28,7 +28,7 @@ const MASKS = [
 ];
 
 export function qr(text) {
-  const bytes = Buffer.from(text, 'utf8');
+  const bytes = new TextEncoder().encode(text);
   const ver = SPEC.findIndex((s, i) => i && bytes.length <= s[1] * s[2] - 2);
   if (ver < 0) throw new Error('testo troppo lungo per il QR');
   const [en, blocks, dn] = SPEC[ver], size = 17 + 4 * ver, total = blocks * dn;

@@ -1,12 +1,16 @@
 {
   "name": "pediabaretto",
-  "version": "1.0.0",
-  "description": "Briscola, scopa e tressette in LAN: uno ospita, gli altri entrano dal browser.",
+  "version": "1.1.0",
+  "description": "Briscola, scopa e tressette tra amici: in LAN da un PC, oppure online con GitHub Pages e Supabase.",
   "type": "module",
   "private": true,
   "engines": { "node": ">=22.13" },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "supabase": "node supabase/prepara.js && npx supabase functions deploy baretto"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4"
   }
 }

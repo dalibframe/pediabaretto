@@ -1,9 +1,8 @@
 // Archivio del baretto: un solo file SQLite in data/.
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { START_ELO, deltas } from './elo.js';
 
-export const START_ELO = 1200;
-const K = 24;
 const sha = t => createHash('sha256').update(t).digest('hex');
 
 export class Store {
@@ -77,17 +76,11 @@ export class Store {
 
   saveMatch({ game, n, opts, started, winner, scores, rounds, seats, ranked, forfeit }) {
     return this.tx(() => {
-      const teams = scores.length, delta = seats.map(() => 0);
+      let delta = seats.map(() => 0);
       if (ranked) {
         const elo = seats.map(s => this.elo(s.pid, game));
-        const avg = Array.from({ length: teams }, (_, t) => { const e = elo.filter((_, i) => seats[i].team === t); return e.reduce((a, b) => a + b, 0) / e.length; });
+        delta = deltas(seats, elo, winner, scores.length);
         seats.forEach((s, i) => {
-          let d = 0;
-          for (let t = 0; t < teams; t++) {
-            if (t === s.team || (s.team !== winner && t !== winner)) continue; // conta solo il confronto con chi ha vinto
-            d += (s.team === winner ? 1 : 0) - 1 / (1 + 10 ** ((avg[t] - avg[s.team]) / 400));
-          }
-          delta[i] = Math.round(K * d);
           this.q('INSERT INTO ratings VALUES (?,?,?) ON CONFLICT DO UPDATE SET elo = excluded.elo').run(s.pid, game, elo[i] + delta[i]);
           s.elo = elo[i];
         });
