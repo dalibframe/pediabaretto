@@ -246,21 +246,18 @@ export async function indirizzo(name) { // la stessa regola è in public/online.
   return `${[...h.slice(0, 20)].map(b => b.toString(16).padStart(2, '0')).join('')}@${DOMINIO}`;
 }
 
+const NUOVI = 30; // nuovi giocatori ogni dieci minuti: la registrazione è aperta a chiunque abbia l'indirizzo
 // `auth.crea(email, password)` restituisce l'id del nuovo utente, `auth.togli(id)` lo cancella.
-export async function registra(db, auth, m, codice) {
+export async function registra(db, auth, m, chiuso = false) {
   const name = typeof m.name === 'string' ? m.name.replace(/\s+/g, ' ').trim().slice(0, 16).trim() : '', password = typeof m.pin === 'string' ? m.pin : '';
-  if (!codice) return { err: 'Le registrazioni sono chiuse' };
+  if (chiuso) return { err: 'Le registrazioni sono chiuse' };
   if (name.length < 2) return { err: 'Il nome deve avere almeno 2 lettere' };
-  if (password.length < 8 || password.length > 72) return { err: 'La password deve avere almeno 8 caratteri' };
+  if (password.length < 8 || password.length > 72 || !/\p{L}/u.test(password) || !/\d/.test(password)) return { err: 'La password deve avere almeno 8 caratteri, con lettere e numeri' };
   const now = Date.now();
   const err = await db.tx(async q => {
-    const [s] = await q('select errori, errori_da::float8 as da from baretto.stato where id = 1 for update'), recenti = now - s.da < 600000 ? s.errori : 0;
-    if (recenti >= 20) return 'Troppi tentativi: riprova tra qualche minuto';
-    if (String(m.codice ?? '').trim() !== codice) {
-      await q('update baretto.stato set errori = $1, errori_da = $2 where id = 1', [recenti + 1, recenti ? s.da : now]);
-      return 'Codice d’invito sbagliato';
-    }
-    return (await q('select 1 as x from baretto.players where lower(name) = lower($1)', [name])).length ? 'Questo nome è già preso: se sei tu, entra con la tua password' : null;
+    if ((await q('select 1 as x from baretto.players where lower(name) = lower($1)', [name])).length) return 'Questo nome è già preso: se sei tu, entra con la tua password';
+    const [{ k }] = await q('select count(*)::int as k from baretto.players where created > $1', [now - 600000]);
+    return k >= NUOVI ? 'Troppe registrazioni tutte insieme: riprova tra qualche minuto' : null;
   });
   if (err) return { err };
   const uid = await auth.crea(await indirizzo(name), password);

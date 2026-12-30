@@ -34,7 +34,7 @@ async function apri(speed = 0.004) {
   };
   const s = {
     pg, db, auth, speed,
-    registra: (name, codice = 'briscolone', pin = 'password1') => registra(db, auth, { name, pin, codice, avatar: 2 }, 'briscolone'),
+    registra: (name, pin = 'password1') => registra(db, auth, { name, pin, avatar: 2 }),
     async client(name) {
       assert.deepEqual(await s.registra(name), { data: true });
       const uid = (await pg.query('select uid from baretto.players where name = $1', [name])).rows[0].uid;
@@ -73,15 +73,14 @@ async function apri(speed = 0.004) {
   return s;
 }
 
-test('supabase: registrazione con codice, nomi doppi, tentativi, chi non ha un posto', { skip }, async () => {
+test('supabase: registrazione, password, nomi doppi, troppi insieme, chi non ha un posto', { skip }, async () => {
   const s = await apri();
-  assert.match((await s.registra('Ada', 'sbagliato')).err, /Codice/);
-  assert.match((await s.registra('Ada', 'briscolone', 'corta')).err, /8 caratteri/);
-  assert.match((await registra(s.db, s.auth, { name: 'Ada', pin: 'password1', codice: '' }, undefined)).err, /chiuse/);
+  for (const pin of ['corta1', '12345678', 'soloLettere', undefined]) assert.match((await registra(s.db, s.auth, { name: 'Ada', pin })).err, /lettere e numeri/);
+  assert.match((await registra(s.db, s.auth, { name: 'Ada', pin: 'password1' }, true)).err, /chiuse/);
   assert.deepEqual(await s.registra('Ada'), { data: true });
   assert.match((await s.registra(' ADA ')).err, /già preso/);
-  for (let i = 0; i < 19; i++) await s.registra('Bo', 'no');
-  assert.match((await s.registra('Bruno')).err, /Troppi tentativi/);
+  for (let i = 1; i < 30; i++) assert.deepEqual(await s.registra(`Socio ${i}`), { data: true });
+  assert.match((await s.registra('Bruno')).err, /Troppe registrazioni/);
   const r = await comando(s.db, '00000000-0000-0000-0000-000000000000', { t: 'hello' });
   assert.equal(r.senzaPosto, true);
   assert.match((await comando(s.db, null, { t: 'register' })).err, /sconosciuto/);

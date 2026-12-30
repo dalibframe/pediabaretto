@@ -54,11 +54,10 @@ Serve un progetto [Supabase](https://supabase.com) (basta il piano gratuito) e N
 npx supabase@3 login
 npx supabase@3 link <codice>
 npx supabase@3 db push --remote                              # crea le tabelle
-npx supabase@3 secrets set BARETTO_CODICE=<codice-d-invito>  # chi ce l'ha può registrarsi
 npm run supabase                                             # pubblica la funzione
 ```
 
-Il codice d'invito sceglilo lungo: è l'unica cosa che tiene fuori gli estranei. Per chiudere le registrazioni: `npx supabase@3 secrets unset BARETTO_CODICE`.
+Chiunque abbia l'indirizzo del sito può registrarsi. Quando ci siete tutti, puoi chiudere le registrazioni con `npx supabase@3 secrets set BARETTO_CHIUSO=si` e riaprirle con `npx supabase@3 secrets unset BARETTO_CHIUSO`.
 
 Nella dashboard, poi:
 
@@ -279,7 +278,8 @@ In LAN il file si chiama `circolo.db`, e nel browser le chiavi iniziano con `cir
 
 Online:
 
-- HTTPS ovunque, password di almeno 8 caratteri tenute da Supabase Auth, registrazione solo con il codice d'invito
+- HTTPS ovunque, password di almeno 8 caratteri con lettere e numeri, tenute da Supabase Auth
+- la registrazione è aperta a chi ha l'indirizzo, con un limite di 30 nuovi giocatori ogni dieci minuti; si può chiudere
 - le tabelle stanno in uno schema non esposto, senza permessi per i giocatori: ci arriva solo la funzione
 - chi amministra il progetto Supabase può vedere tutto, comprese le carte delle partite in corso
 

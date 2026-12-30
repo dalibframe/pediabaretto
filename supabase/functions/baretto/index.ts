@@ -40,7 +40,7 @@ Deno.serve(async req => {
     if (body.length > 32768) return reply({ err: 'Messaggio troppo lungo' }, 413);
     let m;
     try { m = JSON.parse(body); } catch { return reply({ err: 'Messaggio non valido' }, 400); }
-    if (m?.t === 'register') return reply(await registra(db, auth, m, env('BARETTO_CODICE')));
+    if (m?.t === 'register') return reply(await registra(db, auth, m, !!env('BARETTO_CHIUSO')));
     const token = req.headers.get('authorization')?.replace(/^Bearer /i, '');
     const { data } = token ? await sb.auth.getClaims(token) : { data: null };
     const uid = data?.claims?.role === 'authenticated' ? data.claims.sub : null;
