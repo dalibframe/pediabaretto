@@ -118,21 +118,21 @@ export class Store {
   }
 
   streak(pid) {
-    const rows = this.q('SELECT won FROM match_players WHERE pid = ? ORDER BY match_id DESC LIMIT 100').all(pid);
+    const rows = this.q('SELECT CASE WHEN m.winner < 0 THEN -1 ELSE p.won END AS won FROM match_players p JOIN matches m ON m.id = p.match_id WHERE p.pid = ? ORDER BY p.match_id DESC LIMIT 100').all(pid);
     let k = 0;
     while (k < rows.length && rows[k].won === rows[0].won) k++;
-    return { won: !!rows[0]?.won, count: k };
+    return { won: rows[0]?.won === 1, patta: rows[0]?.won === -1, count: k };
   }
 
   profile(pid) {
     const p = this.player(pid);
     if (!p) return null;
     const games = this.q('SELECT m.game, COUNT(*) AS played, SUM(p.won) AS won FROM match_players p JOIN matches m ON m.id = p.match_id WHERE p.pid = ? GROUP BY m.game').all(pid);
-    const rivals = this.q(`SELECT o.pid AS id, pl.name, pl.avatar, COUNT(*) AS played, SUM(p.won) AS won
-      FROM match_players p JOIN match_players o ON o.match_id = p.match_id AND o.team <> p.team JOIN players pl ON pl.id = o.pid
+    const rivals = this.q(`SELECT o.pid AS id, pl.name, pl.avatar, COUNT(*) AS played, SUM(p.won) AS won, SUM(m.winner < 0) AS pari
+      FROM match_players p JOIN matches m ON m.id = p.match_id JOIN match_players o ON o.match_id = p.match_id AND o.team <> p.team JOIN players pl ON pl.id = o.pid
       WHERE p.pid = ? GROUP BY o.pid ORDER BY played DESC, won DESC LIMIT 12`).all(pid);
-    const mates = this.q(`SELECT o.pid AS id, pl.name, pl.avatar, COUNT(*) AS played, SUM(p.won) AS won
-      FROM match_players p JOIN match_players o ON o.match_id = p.match_id AND o.team = p.team AND o.pid <> p.pid JOIN players pl ON pl.id = o.pid
+    const mates = this.q(`SELECT o.pid AS id, pl.name, pl.avatar, COUNT(*) AS played, SUM(p.won) AS won, SUM(m.winner < 0) AS pari
+      FROM match_players p JOIN matches m ON m.id = p.match_id JOIN match_players o ON o.match_id = p.match_id AND o.team = p.team AND o.pid <> p.pid JOIN players pl ON pl.id = o.pid
       WHERE p.pid = ? GROUP BY o.pid ORDER BY won DESC LIMIT 6`).all(pid);
     const elo = Object.fromEntries(this.q('SELECT game, elo FROM ratings WHERE pid = ?').all(pid).map(r => [r.game, r.elo]));
     return { ...p, games, rivals, mates, elo, streak: this.streak(pid), badges: this.badges(pid) };

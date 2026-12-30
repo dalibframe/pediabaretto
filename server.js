@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// PediaBaretto: briscola, scopa e tressette in LAN. Avvio: node server.js [--port 4040]
+// PediaBaretto: carte, dama e scacchi in LAN. Avvio: node server.js [--port 4040]
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
@@ -45,7 +45,7 @@ function addresses() {
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 const HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache',
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws:; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: https://*.api.radio-browser.info; media-src https:; frame-ancestors 'none'",
 };
 
 const server = createServer(async (req, res) => {

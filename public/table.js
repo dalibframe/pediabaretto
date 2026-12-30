@@ -1,12 +1,14 @@
 // La schermata del tavolo: attesa, gioco, conteggio, fine partita. E la moviola, che usa lo stesso panno.
 import { ask, online } from './net.js';
 import { toSvg } from './qr.js';
-import { h, avatar, icon, toast, oops, dialog, confirmBox, copy, signed, GAMES, goal } from './ui.js';
-import { Felt } from './felt.js';
-import { cardUrl, cardName, suitUrl } from './cards.js';
+import { h, avatar, icon, toast, oops, dialog, confirmBox, copy, signed, GAMES, goal, punti } from './ui.js';
+import { Felt, VALORI } from './felt.js';
+import { Board } from './board.js';
+import { cardUrl, cardName, suitUrl, SUITS } from './cards.js';
 import { play as sound, isMuted, toggleMute } from './sound.js';
+import { bottone as radio } from './radio.js';
 
-const PHRASES = ['Bella!', 'Mannaggia!', 'Muoviti!', 'Che fortuna…', 'Carico!', 'Te l’avevo detto', 'Ci sto', 'Offri tu'];
+const PHRASES = ['Bella!', 'Mannaggia!', 'Muoviti!', 'Che fortuna…', 'Carico!', 'Te l’avevo detto', 'Ci sto', 'Offri tu'], MOSSE = ['Bella mossa!', 'Mannaggia!', 'Muoviti!', 'Non l’avevo vista', 'Te l’avevo detto', 'Ci penso…', 'Tutto calcolato', 'Offri tu'];
 export const SIGNS = {
   asso: ['😗', 'Asso', 'labbra strette'], tre: ['😏', 'Tre', 'bocca storta'], re: ['🙄', 'Re', 'occhi al cielo'],
   cavallo: ['🤷', 'Cavallo', 'alzata di spalle'], fante: ['😛', 'Fante', 'punta della lingua'], niente: ['😐', 'Niente', 'faccia da funerale'],
@@ -20,6 +22,7 @@ export const teamName = (seats, n, team, me = null) => {
 
 // Tabella dei punti di una smazzata, usata anche nello storico.
 export function resultTable(result, names) {
+  if (result.chiamata) return calledTable(result, names);
   const pts = result.gamePoints ?? result.points;
   return h('table.points', {},
     h('thead', {}, h('tr', {}, h('th'), names.map(n => h('th', { scope: 'col' }, n)))),
@@ -28,11 +31,24 @@ export function resultTable(result, names) {
       result.scores ? h('tr.total', {}, h('th', { scope: 'row' }, 'Totale'), result.scores.map(p => h('td', {}, p))) : null));
 }
 
+// Briscola chiamata: i giocatori sono cinque, quindi stanno sulle righe.
+const conSocio = ({ caller, mate, called, presi }, names) => `${names[caller] === 'Tu' ? 'Hai' : `${names[caller]} ha`} chiamato ${called % 10 ? 'il ' : 'l’'}${cardName(called).toLowerCase()} ${mate === caller ? (names[caller] === 'Tu' ? 'e giocavi da solo' : 'e giocava da solo') : names[mate] === 'Tu' ? 'e il socio eri tu' : `e il socio era ${names[mate]}`}: ${presi} a ${120 - presi}.`;
+function calledTable(r, names) {
+  const c = r.chiamata, solo = c.mate === c.caller, row = i => (i === c.caller ? 0 : i === c.mate ? 1 : 2);
+  return h('div.called-result', {}, h('p', {}, conSocio(c, names)), h('table.points.five', {},
+    h('thead', {}, h('tr', {}, h('th'), ['Carte', 'Partita', r.scores ? 'Totale' : null].filter(Boolean).map(x => h('th', { scope: 'col' }, x)))),
+    h('tbody', {}, names.map((n, i) => [n, i]).sort((a, b) => row(a[1]) - row(b[1])).map(([n, i]) => h('tr', { class: row(i) < 2 ? 'side' : null },
+      h('th', { scope: 'row' }, n, row(i) < 2 ? h('em.mark', { class: row(i) ? 'socio' : null }, row(i) ? 'Socio' : solo ? 'Da solo' : 'Chiamante') : null),
+      h('td', {}, r.raw[i]), h('td', { class: r.points[i] > 0 ? 'up' : 'down' }, signed(r.points[i])), r.scores ? h('td.tot', {}, signed(r.scores[i]).replace('+', '')) : null)))));
+}
+
 export class TableScreen {
   constructor(state, go) {
     this.state = state;
     this.go = go;
-    this.felt = new Felt({ onPlay: m => ask('move', { ...m, call: this.call }).then(() => { this.call = null; }).catch(oops), onPlate: pid => go(`p/${pid}`) });
+    this.game = state.table.game;
+    this.board = !!GAMES[this.game].board;
+    this.felt = new (this.board ? Board : Felt)({ game: state.table.game, onPlay: m => ask('move', { ...m, call: this.call }).then(() => { this.call = null; }).catch(oops), onPlate: pid => go(`p/${pid}`) });
     this.score = h('div.score');
     this.title = h('div.tname');
     this.tools = h('div.tools');
@@ -41,9 +57,9 @@ export class TableScreen {
     this.lines = h('div.lines');
     this.chatInput = h('input', { type: 'text', maxLength: 160, placeholder: 'Scrivi al tavolo', 'aria-label': 'Messaggio al tavolo', autocomplete: 'off' });
     this.drawer = h('aside.drawer', { hidden: true }, h('header', {}, h('h2', {}, 'Al tavolo'), h('button.x', { type: 'button', 'aria-label': 'Chiudi', onclick: () => this.toggleChat(false) }, '×')),
-      this.lines, h('div.chips', {}, PHRASES.map(p => h('button', { type: 'button', onclick: () => this.talk(p) }, p))),
+      this.lines, h('div.chips', {}, (this.board ? MOSSE : PHRASES).map(p => h('button', { type: 'button', onclick: () => this.talk(p) }, p))),
       h('form', { onsubmit: e => { e.preventDefault(); const x = this.chatInput.value.trim(); if (x) this.talk(x); this.chatInput.value = ''; } }, this.chatInput, h('button.primary', {}, 'Invia')));
-    this.quick = h('div.quick', { hidden: true, role: 'group', 'aria-label': 'Frasi veloci' }, PHRASES.map(p => h('button', { type: 'button', onclick: () => this.talk(p) }, p)));
+    this.quick = h('div.quick', { hidden: true, role: 'group', 'aria-label': 'Frasi veloci' }, (this.board ? MOSSE : PHRASES).map(p => h('button', { type: 'button', onclick: () => this.talk(p) }, p)));
     this.felt.root.append(this.actions, this.over);
     this.root = h('section.table', {}, h('header.bar', {}, h('button.back', { type: 'button', onclick: () => go('') }, '‹ Sala'), this.title, this.score, this.tools), h('div.stage', {}, this.felt.root, this.quick, this.drawer));
   }
@@ -53,13 +69,15 @@ export class TableScreen {
   toggleChat(open = this.drawer.hidden) { this.drawer.hidden = !open; this.quick.hidden = open || !this.t.hand; this.unread = 0; this.drawTools(); if (open) this.lines.scrollTop = 1e6; }
 
   update(t) {
+    if (t.game !== this.game) return this.go('tavolo', true); // altro gioco, altro panno
     const old = this.t;
     this.t = t;
     this.root.classList.toggle('playing', !!t.hand);
     this.quick.hidden = !t.hand || !this.drawer.hidden; // la chat aperta ha già le stesse frasi
     this.title.replaceChildren(h('b', {}, t.name), h('small', {}, `${GAMES[t.game].name}, ${goal(t.game, t.target)}${t.watchers ? ` · ${t.watchers} a guardare` : ''}`));
-    this.score.replaceChildren(...(t.scores ?? []).map((s, team) => h('span', { class: this.mine(team) ? 'us' : null }, h('small', {}, teamName(t.seats, t.n, team, this.state.me.id)), h('b', {}, s))));
-    if (!t.hand) { this.felt.t = null; this.felt.layer.replaceChildren(); this.felt.els.clear(); this.felt.plates.replaceChildren(); this.felt.info.replaceChildren(); } else this.felt.render(t);
+    this.score.replaceChildren(...(this.board ? [] : t.scores ?? []).map((s, team) => h('span', { class: this.mine(team) ? 'us' : null }, h('small', {}, teamName(t.seats, t.n, team, this.state.me.id)), h('b', {}, `${s}`.replace('-', '−')))));
+    this.score.classList.toggle('five', t.n === 5);
+    if (!t.hand) this.felt.clear(); else this.felt.render(t);
     if (old) this.felt.effects(old, t);
     if (!old) this.lines.replaceChildren(...t.chat.map(m => this.line(m)));
     if (t.hand?.turn !== t.me || t.hand?.trick?.length) this.call = null;
@@ -86,9 +104,10 @@ export class TableScreen {
   drawTools() {
     const { t } = this, b = (img, label, fn, extra) => h('button', { type: 'button', title: label, 'aria-label': label, onclick: fn }, img, extra);
     this.tools.replaceChildren(
-      t.hand?.last && (t.hand.last.cards || t.hand.last.take?.length) ? b(icon('last'), 'Ultima presa', () => this.lastTrick()) : '',
+      !this.board && t.hand?.last && (t.hand.last.cards || t.hand.last.take?.length) ? b(icon('last'), 'Ultima presa', () => this.lastTrick()) : '',
       b(icon('chat'), 'Chat', () => this.toggleChat(), this.unread ? h('i', {}, this.unread) : null),
       b(icon(isMuted() ? 'mute' : 'sound'), isMuted() ? 'Riaccendi i suoni' : 'Togli i suoni', () => { toggleMute(); this.drawTools(); }),
+      radio(),
       b(icon('exit'), t.me < 0 ? 'Smetti di guardare' : 'Alzati dal tavolo', () => this.exit()));
   }
   async exit() {
@@ -116,13 +135,20 @@ export class TableScreen {
       }
       if (v.g === 'briscola' && t.n === 4) kids.push(h('button.chip', { type: 'button', onclick: () => this.signMenu() }, 'Fai un segno'));
       if (mine && t.canHint) kids.push(h('button.chip', { type: 'button', onclick: () => ask('hint').then(m => this.hint(m)).catch(oops) }, 'Cosa faresti?'));
+      if (this.board) {
+        const offerta = v.patta === 1 - t.me;
+        kids.push(h('button.chip', { type: 'button', disabled: v.patta === t.me, class: offerta ? 'offer' : null, onclick: () => ask('patta').catch(oops) }, offerta ? 'Accetta la patta' : v.patta === t.me ? 'Patta proposta' : 'Proponi patta'),
+          h('button.chip', { type: 'button', onclick: async () => { if (await confirmBox('Ti arrendi?', 'La partita vale come persa.', 'Mi arrendo')) ask('resa').catch(oops); } }, 'Arrenditi'));
+      }
       const s = t.seats[v.turn];
-      if (!mine && s?.pid && !s.left && s.online && v.phase === 'play') kids.push(h('button.chip', { type: 'button', onclick: () => ask('wake').then(() => sound('knock')).catch(oops) }, `Sveglia ${s.name}`));
+      if (!mine && s?.pid && !s.left && s.online && v.phase !== 'over') kids.push(h('button.chip', { type: 'button', onclick: () => ask('wake').then(() => sound('knock')).catch(oops) }, `Sveglia ${s.name}`));
     }
     this.actions.replaceChildren(...kids);
-    this.actions.style.bottom = `${this.felt.g ? this.felt.g.H - (this.felt.handTop ?? 0) + 14 : 0}px`;
+    this.actions.style.bottom = this.board ? '' : `${this.felt.g ? this.felt.g.H - (this.felt.handTop ?? 0) + 14 : 0}px`;
   }
   hint(m) {
+    if (this.board) return this.felt.hint(m);
+    if (m.card == null) return toast(m.passo ? 'Io passerei' : m.chiama ? `Io chiamerei ${VALORI[m.chiama].toLowerCase()}` : `Io direi ${SUITS[m.seme]}`);
     const el = this.felt.els.get(`c${m.card}`);
     el?.classList.add('advice');
     m.take?.forEach(c => this.felt.els.get(`c${c}`)?.classList.add('aim'));
@@ -159,7 +185,7 @@ export class TableScreen {
     };
     const seats = t.n === 4 ? h('div.teams', {}, [0, 1].map(k => h('div', {}, h('h3', {}, k ? 'Seconda coppia' : 'Prima coppia'), h('ul.seats', {}, seat(k), seat(k + 2))))) : h('ul.seats', {}, t.seats.map((_, i) => seat(i)));
     const others = this.state.lobby.players.filter(p => p.id !== this.state.me.id && !t.seats.some(s => s?.pid === p.id)).sort((a, b) => b.online - a.online).slice(0, 12);
-    const variants = [t.opts.accuse && 'accuse', t.opts.napola && 'napola', t.opts.rebello && 're bello', t.opts.asso && 'asso pigliatutto', t.opts.timer && `${t.opts.timer} secondi a mossa`, t.opts.private && 'tavolo privato'].filter(Boolean);
+    const variants = [t.opts.accuse && 'accuse', t.opts.napola && 'napola', t.opts.rebello && 're bello', t.opts.asso && 'asso pigliatutto', t.opts.timer && `${t.opts.timer} secondi a mossa`, t.opts.clock && `${t.opts.clock} minuti a testa`, t.opts.private && 'tavolo privato'].filter(Boolean);
     this.sent ??= new Set();
     return [
       h('h2', {}, t.me < 0 ? 'Si aspetta che comincino' : free ? 'Chi si siede?' : 'Ci siete tutti'),
@@ -170,7 +196,7 @@ export class TableScreen {
         onclick: e => { const b = e.currentTarget; ask('invite', { pid: p.id }).then(() => { this.sent.add(p.id); b.disabled = true; toast(p.online ? `Invito mandato a ${p.name}` : `${p.name} troverà l’invito appena entra`); }).catch(oops); },
       }, avatar(p.avatar, 24, p.online ? '' : 'off'), p.name)))) : null,
       t.code ? h('button.link', { type: 'button', onclick: () => shareBox(this.state, t.code) }, `Fai entrare qualcuno col codice ${t.code}`) : null,
-      owner ? h('button.primary.big', { type: 'button', onclick: () => ask('start').catch(oops) }, free ? (free === 1 ? 'Metti un bot e comincia' : `Metti ${free} bot e comincia`) : 'Dai le carte') : h('p.muted', {}, 'Le carte le dà chi ha aperto il tavolo.'),
+      owner ? h('button.primary.big', { type: 'button', onclick: () => ask('start').catch(oops) }, free ? (free === 1 ? 'Metti un bot e comincia' : `Metti ${free} bot e comincia`) : this.board ? 'Comincia' : 'Dai le carte') : h('p.muted', {}, this.board ? 'Comincia chi ha aperto il tavolo.' : 'Le carte le dà chi ha aperto il tavolo.'),
     ];
   }
 
@@ -188,15 +214,19 @@ export class TableScreen {
     const left = h('small.muted'), end = Date.now() + t.turnLeft, tick = () => { left.textContent = `Si riparte tra ${Math.max(0, Math.ceil((end - Date.now()) / 1000))} secondi`; };
     tick();
     this.count = setInterval(tick, 500);
+    const c = r.chiamata, noi = c && t.me >= 0 && r.points[t.me] > 0;
+    if (c) return [h('h2', {}, t.me < 0 ? (c.vinta ? 'Chiamata riuscita' : 'Chiamata battuta') : noi ? 'Smazzata vinta' : 'Smazzata persa'), resultTable(r, this.names()), this.readyButton('Avanti'), left];
     return [h('h2', {}, tie ? (t.hand.g === 'briscola' ? 'Pari e patta' : 'Smazzata pari') : this.mine(best) ? 'Smazzata vostra'.replace('vostra', t.n === 4 ? 'vostra' : 'tua') : `Smazzata a ${this.names()[best]}`), resultTable(r, this.names()), this.readyButton('Avanti'), left];
   }
 
   done(first) {
-    const { t } = this, won = this.mine(t.winner), names = this.names(), delta = t.me >= 0 && t.saved?.ranked ? t.saved.delta[t.me] : null;
-    if (first && t.me >= 0) { sound(won ? 'win' : 'lose'); if (won) this.party(); }
+    const { t } = this, patta = t.winner < 0, won = !patta && this.mine(t.winner), names = this.names(), delta = t.me >= 0 && t.saved?.ranked ? t.saved.delta[t.me] : null;
+    if (first && t.me >= 0) { if (!patta) sound(won ? 'win' : 'lose'); if (won) this.party(); }
     return [
-      h('h2.end', {}, t.me < 0 ? `Vince ${names[t.winner]}` : won ? 'Avete vinto!'.replace('Avete', t.n === 4 ? 'Avete' : 'Hai') : `Vince ${names[t.winner]}`),
-      t.result?.forfeit ? h('p', {}, `${t.result.forfeit} si è alzato dal tavolo: partita vinta a tavolino.`) : t.result ? resultTable(t.result, names) : null,
+      h('h2.end', {}, patta ? 'Patta' : t.me < 0 ? `Vince ${names[t.winner]}` : won ? 'Avete vinto!'.replace('Avete', t.n === 4 ? 'Avete' : 'Hai') : `Vince ${names[t.winner]}`),
+      t.result?.forfeit ? h('p', {}, `${t.result.forfeit} si è alzato dal tavolo: partita vinta a tavolino.`) : null,
+      t.result?.motivo ? h('p', {}, `${t.result.motivo}.`) : null,
+      t.result?.rows?.length ? resultTable(t.result, names) : null,
       delta != null ? h('p.delta', { class: delta >= 0 ? 'up' : 'down' }, `${signed(delta)} in classifica`) : null,
       this.medals?.length ? h('ul.medals', {}, this.medals.map(m => h('li', {}, h('b', {}, `Medaglia: ${m.name}`), h('small', {}, m.text)))) : null,
       this.readyButton('Rivincita'),
@@ -224,13 +254,13 @@ export function shareBox(state, code = null) {
 export class Replay {
   constructor(match, round, go) {
     this.match = match; this.round = round; this.go = go; this.i = 0;
-    this.felt = new Felt();
+    this.stage = h('div.stage');
     this.label = h('small.muted');
     this.range = h('input', { type: 'range', min: 0, max: 0, value: 0, 'aria-label': 'Momento della smazzata', oninput: () => { this.pause(); this.show(Number(this.range.value)); } });
     this.playBtn = h('button.primary', { type: 'button', onclick: () => (this.timer ? this.pause() : this.start()) }, 'Avvia');
     this.rounds = h('div.chips');
-    this.root = h('section.table.playing.replay', {}, h('header.bar', {}, h('button.back', { type: 'button', onclick: () => go('storico') }, '‹ Storico'), h('div.tname', {}, h('b', {}, 'Moviola'), this.label), this.rounds),
-      h('div.stage', {}, this.felt.root),
+    this.root = h('section.table.playing.replay', {}, h('header.bar', {}, h('button.back', { type: 'button', onclick: () => go('storico') }, '‹ Storico'), h('div.tname', {}, h('b', {}, 'Moviola'), this.label), this.rounds, h('div.tools', {}, radio())),
+      this.stage,
       h('footer.controls', {}, h('button.ghost', { type: 'button', 'aria-label': 'Indietro', onclick: () => { this.pause(); this.show(this.i - 1); } }, '‹'), this.playBtn, h('button.ghost', { type: 'button', 'aria-label': 'Avanti', onclick: () => { this.pause(); this.show(this.i + 1); } }, '›'), this.range));
     this.load();
   }
@@ -238,8 +268,11 @@ export class Replay {
     try {
       this.d = await ask('replay', { match: this.match, round: this.round });
     } catch (e) { oops(e); return this.go('storico'); }
+    if (this.gone) return;
+    this.felt = new (GAMES[this.d.game].board ? Board : Felt)();
+    this.stage.append(this.felt.root);
     this.range.max = this.d.frames.length - 1;
-    this.label.textContent = `${GAMES[this.d.game].name}, smazzata ${this.round + 1} di ${this.d.rounds}`;
+    this.label.textContent = GAMES[this.d.game].board ? GAMES[this.d.game].name : `${GAMES[this.d.game].name}, smazzata ${this.round + 1} di ${this.d.rounds}`;
     if (this.d.rounds > 1) this.rounds.replaceChildren(...Array.from({ length: this.d.rounds }, (_, i) => h('button', { type: 'button', 'aria-pressed': String(i === this.round), onclick: () => this.go(`moviola/${this.match}/${i}`) }, i + 1)));
     this.show(0);
     this.start();
@@ -258,5 +291,5 @@ export class Replay {
     this.timer = setInterval(() => { if (this.i >= this.d.frames.length - 1) this.pause(); else this.show(this.i + 1); }, 1050);
   }
   pause() { clearInterval(this.timer); this.timer = null; this.playBtn.textContent = 'Avvia'; }
-  destroy() { this.pause(); this.felt.destroy(); }
+  destroy() { this.gone = true; this.pause(); this.felt?.destroy(); }
 }

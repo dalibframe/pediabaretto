@@ -1,6 +1,6 @@
 // La sala: chi c'è, i tavoli, gli inviti e il ritmo delle partite. Il server decide tutto, il browser disegna.
 import { randomBytes, randomInt } from 'node:crypto';
-import { GAMES, newMatch, startHand, playMove, advance, view, replay, teamOf } from './match.js';
+import { GAMES, engine, newMatch, startHand, playMove, chiudi, advance, view, replay, teamOf } from './match.js';
 import { choose, callFor } from './bot.js';
 import { card, SUITS } from './cards.js';
 import { BADGES, award } from './badges.js';
@@ -12,6 +12,7 @@ export const SIGNS = { asso: 1, tre: 3, re: 10, cavallo: 9, fante: 8, niente: 0 
 class Oops extends Error {}
 const fail = msg => { throw new Oops(msg); };
 const pick = a => a[randomInt(a.length)];
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const text = (x, max) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 export class Baretto {
@@ -120,17 +121,19 @@ export class Baretto {
 
   tableView(t, pid) {
     const seat = this.seatOf(t, pid), m = t.match, rt = this.rt.get(t.id);
-    const limit = t.status === 'between' ? BETWEEN : t.status === 'play' && m.hand.phase === 'play' ? t.opts.timer * 1000 : 0;
+    const limit = t.status === 'between' ? BETWEEN : t.status === 'play' && !['collect', 'over'].includes(m.hand.phase) ? t.opts.timer * 1000 : 0;
     return {
       id: t.id, code: seat >= 0 ? t.code : null, name: t.name, game: t.game, n: t.n, opts: t.opts, status: t.status, owner: t.owner, me: seat,
       seats: t.seats.map(s => s && { name: s.name, avatar: s.avatar, bot: !!s.bot, pid: s.pid ?? null, left: !!s.left, online: !!s.bot || this.online(s.pid) }),
-      ready: t.ready, watchers: rt.watchers.size,
+      ready: t.ready, watchers: rt.watchers.size, radio: t.radio ?? null,
       scores: m?.scores ?? null, handNo: m?.handNo ?? 0, winner: m?.winner ?? -1, target: m?.opts.target ?? t.opts.target,
       hand: m ? view(m.hand, seat) : null, result: t.status === 'between' || t.status === 'done' ? t.forfeit ?? m?.rounds.at(-1)?.result : null,
-      saved: t.status === 'done' ? t.saved : null, chat: t.chat, turnLeft: limit ? Math.max(0, rt.turnAt + limit * this.speed - Date.now()) : null, turnMax: limit * this.speed,
+      saved: t.status === 'done' ? t.saved : null, chat: t.chat, turnLeft: limit ? Math.max(0, rt.turnAt + limit * this.speed - Date.now()) : null, turnMax: limit * this.speed, clock: m ? this.clock(t) : null,
       canHint: seat >= 0 && t.status === 'play' && t.seats.every((s, i) => i === seat || s.bot),
     };
   }
+  // Il tempo rimasto a ciascuno, contando quello che chi deve muovere sta usando adesso.
+  clock(t) { return t.match.clock?.map((ms, i) => (t.status === 'play' && i === t.match.hand.turn ? Math.max(0, ms - (Date.now() - this.rt.get(t.id).turnAt)) : ms)) ?? null; }
   audience(t) { return new Set([...this.humans(t).map(s => s.pid), ...this.rt.get(t.id).watchers]); }
   push(t) { if (t && this.tables.has(t.id)) for (const pid of this.audience(t)) this.send(pid, { ev: 'table', data: this.tableView(t, pid) }); }
 
@@ -162,6 +165,7 @@ export class Baretto {
   begin(t) {
     const dealer = t.match ? (t.match.dealer + 1) % t.n : randomInt(t.n);
     t.match = newMatch({ game: t.game, n: t.n, opts: t.opts, dealer });
+    if (t.opts.clock) t.match.clock = t.seats.map(() => t.opts.clock * 60000 * this.speed);
     Object.assign(t, { status: 'play', ready: [], saved: null, forfeit: null, ranked: t.seats.every(s => s.pid) });
     for (const [id, i] of this.invites) if (i.table === t.id) this.cancelInvite(id);
     this.newHand(t);
@@ -206,6 +210,7 @@ export class Baretto {
     const s = t.seats[h.turn];
     if (s.bot || s.left) return (650 + randomInt(700)) * this.speed;
     const waits = [];
+    if (t.match.clock) waits.push(t.match.clock[h.turn] - since);
     if (t.opts.timer) waits.push(t.opts.timer * 1000 * this.speed - since);
     if (!this.online(s.pid)) waits.push(Math.max(1200 * this.speed, (rt.away.get(s.pid) ?? rt.turnAt) + AWAY * this.speed - Date.now()));
     return waits.length ? Math.min(...waits) : null;
@@ -217,23 +222,29 @@ export class Baretto {
     this.rt.get(t.id).due = null;
     if (t.status === 'between') return this.nextHand(t);
     if (h.phase === 'collect') { advance(t.match); return this.after(t); }
-    this.botPlays(t, h.turn, t.seats[h.turn].level ?? 2);
+    const s = t.seats[h.turn];
+    if (t.match.clock && s.pid && this.clock(t)[h.turn] <= 0) return this.end(t, 1 - h.turn, 'Tempo scaduto');
+    this.botPlays(t, h.turn, s.level ?? 2);
   }
 
   botPlays(t, seat, level) {
     const h = t.match.hand, rt = this.rt.get(t.id);
     this.botSign(t, seat);
     const move = choose(h, level, t.n === 4 ? rt.hints.filter(x => x.seat === (seat + 2) % 4) : []);
+    this.tick(t);
     playMove(t.match, { ...move, call: level > 1 ? callFor(h, move) : undefined });
     this.after(t);
   }
+
+  tick(t) { if (t.match.clock) t.match.clock = this.clock(t); } // ferma l'orologio di chi ha mosso
+  end(t, winner, motivo) { this.tick(t); chiudi(t.match, winner, motivo); this.after(t); }
 
   after(t) {
     const m = t.match;
     this.rt.get(t.id).turnAt = Date.now();
     if (m.hand.phase !== 'over') return this.changed(t, { lobby: false });
     t.ready = [];
-    if (m.winner >= 0) this.finish(t); else t.status = 'between';
+    if (m.over) this.finish(t); else t.status = 'between';
     this.changed(t);
   }
 
@@ -275,9 +286,11 @@ export class Baretto {
     t.seats[seat].left = true;
     const left = this.humans(t);
     if (t.n === 2 && left.length) { // in due chi si alza perde
-      t.match.winner = teamOf(t.n, 1 - seat);
-      t.forfeit = { forfeit: t.seats[seat].name };
-      this.finish(t, true);
+      if (GAMES[t.game].board) { chiudi(t.match, 1 - seat, 'Abbandono'); this.finish(t); } else {
+        t.match.winner = teamOf(t.n, 1 - seat);
+        t.forfeit = { forfeit: t.seats[seat].name };
+        this.finish(t, true);
+      }
       t.seats[seat] = null;
       if (t.owner === pid) t.owner = left[0].pid;
       t.ready = [];
@@ -381,7 +394,9 @@ function options(game, n, o = {}) {
   if (!g.players.includes(n)) fail('Numero di giocatori non valido');
   const out = { target: g.targets.includes(o.target) ? o.target : g.target, timer: [0, 30, 60].includes(o.timer) ? o.timer : 0, level: [1, 2, 3].includes(o.level) ? o.level : 2, private: !!o.private };
   if (game === 'scopa' || game === 'trittico') Object.assign(out, { napola: !!o.napola, rebello: !!o.rebello, asso: !!o.asso });
+  if (game === 'scopone') Object.assign(out, { scopone: true, napola: !!o.napola, rebello: !!o.rebello });
   if (game === 'tressette' || game === 'trittico') out.accuse = !!o.accuse;
+  if (g.board) Object.assign(out, { timer: 0, clock: [0, 5, 10, 15].includes(o.clock) ? o.clock : 0 }); // minuti a testa per tutta la partita
   return out;
 }
 
@@ -435,7 +450,7 @@ const API = {
     let code;
     do { code = Array.from({ length: 4 }, () => pick('ABCDEFGHJKLMNPQRSTUVWXYZ')).join(''); } while (used.some(t => t.code === code));
     const t = { id: randomBytes(6).toString('hex'), code, name: text(m.name, 28) || (free.length ? pick(free) : `Tavolo ${code}`), game: m.game, n, opts, owner: c.me,
-      seats: Array(n).fill(null), status: 'wait', match: null, ready: [], chat: [], saved: null, forfeit: null };
+      seats: Array(n).fill(null), status: 'wait', match: null, ready: [], chat: [], radio: null, saved: null, forfeit: null };
     this.tables.set(t.id, t);
     this.rt.set(t.id, this.newRt());
     this.sit(t, c.me, 0);
@@ -486,8 +501,26 @@ const API = {
   move(c, m) {
     const t = this.mine(c), seat = this.seatOf(t, c.me);
     if (t.status !== 'play' || t.match.hand.turn !== seat) fail('Non tocca a te');
-    if (!playMove(t.match, { card: m.card, take: m.take, call: m.call })) fail('Questa carta non si può giocare');
+    if (t.match.clock && this.clock(t)[seat] <= 0) return this.end(t, 1 - seat, 'Tempo scaduto');
+    const { t: _, id, ...mossa } = m, prima = t.match.clock;
+    this.tick(t);
+    if (!playMove(t.match, mossa)) { t.match.clock = prima; fail(GAMES[t.game].board || m.card === undefined ? 'Questa mossa non si può fare' : 'Questa carta non si può giocare'); }
     this.after(t);
+  },
+  resa(c) {
+    const t = this.mine(c);
+    if (t.status !== 'play' || !GAMES[t.game].board) fail('Ora non si può');
+    this.end(t, 1 - this.seatOf(t, c.me), 'Abbandono');
+  },
+  patta(c) { // si propone; se l'ha già proposta l'altro, si accetta
+    const t = this.mine(c), seat = this.seatOf(t, c.me), h = t.match?.hand, altro = t.seats[1 - seat];
+    if (t.status !== 'play' || !GAMES[t.game].board) fail('Ora non si può');
+    if (h.patta === 1 - seat) return this.end(t, -1, 'Patta d’accordo');
+    if (h.patta === seat) fail('L’hai già proposta: aspetta la risposta');
+    this.limit(t, `patta${seat}`, 10000);
+    if (altro.bot) { if (engine(h.g).accetta(h, 1 - seat)) return this.end(t, -1, 'Patta d’accordo'); fail(`${altro.name} vuole giocare`); }
+    h.patta = seat;
+    this.changed(t, { lobby: false });
   },
   ready(c) {
     const t = this.mine(c);
@@ -516,6 +549,17 @@ const API = {
     if (!this.audience(t).has(c.me)) fail('Non sei a questo tavolo');
     const p = this.store.player(c.me);
     this.post(t, { pid: p.id, name: p.name, seat: this.seatOf(t, c.me), text: s, at: Date.now() });
+  },
+  // La radio del tavolo: solo l'identificativo su Radio Browser e un nome. L'indirizzo lo cerca ogni browser da sé.
+  radio(c, m) {
+    const t = this.mine(c), id = typeof m.stazione === 'string' ? m.stazione.toLowerCase() : m.stazione;
+    if (t.owner !== c.me) fail('La radio la sceglie chi ha aperto il tavolo');
+    if (id !== null && (typeof id !== 'string' || !UUID.test(id))) fail('Stazione non valida');
+    if (id === (t.radio?.id ?? null)) return;
+    if (id) this.limit(t, 'radio', 5000);
+    t.radio = id && { id, nome: [...text(typeof m.nome === 'string' ? m.nome.slice(0, 400).replace(/\p{C}/gu, ' ') : '', 400)].slice(0, 60).join('').trim() || 'Radio senza nome' };
+    this.store.saveLive(t); // non è una mossa: tempi e scadenze restano come sono
+    this.push(t);
   },
   wake(c) {
     const t = this.mine(c), s = t.seats[t.match?.hand.turn];

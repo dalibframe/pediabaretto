@@ -14,8 +14,8 @@ export function create({ n, opts = {}, dealer = 0, deck }) {
     lastTaker: -1,
     known: Array.from({ length: n }, () => []),
   };
-  deal(s);
-  for (let i = 0; i < 4; i++) s.table.push(s.deck.pop());
+  deal(s, opts.scopone ? 10 : 3); // allo scopone scientifico si danno tutte le carte e la tavola parte vuota
+  if (!opts.scopone) for (let i = 0; i < 4; i++) s.table.push(s.deck.pop());
   return s;
 }
 
@@ -25,8 +25,8 @@ export function badDeck(deck, n) {
   return deck.slice(start - 4, start).filter(c => rank(c) === 10).length >= 3;
 }
 
-function deal(s) {
-  for (let i = 0; i < 3; i++) for (let k = 0; k < s.n; k++) s.hands[(s.first + k) % s.n].push(s.deck.pop());
+function deal(s, size = 3) {
+  for (let i = 0; i < size; i++) for (let k = 0; k < s.n; k++) s.hands[(s.first + k) % s.n].push(s.deck.pop());
 }
 
 export function takes(s, c) {

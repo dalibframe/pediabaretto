@@ -1,0 +1,82 @@
+/* Scacchiera di dama e scacchi. --lato è il lato del campo, lo calcola board.js. */
+.felt.board { display: grid; grid-template: 'sopra' auto 'legno' auto 'sotto' auto 'azioni' minmax(42px, auto) / calc(var(--lato) + 18px); place-content: center; gap: 8px; --lato: 320px; }
+.legno { grid-area: legno; padding: 9px; border-radius: 10px; background: linear-gradient(160deg, #6d4424, #4a2c14); box-shadow: inset 0 0 0 1px rgb(255 220 160 / .18), 0 3px 0 #2c190a, 0 14px 30px rgb(0 0 0 / .4); }
+.campo { position: relative; width: var(--lato); height: var(--lato); display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); box-shadow: 0 0 0 1.5px #2c190a; touch-action: none; user-select: none; -webkit-user-select: none; }
+.casa { position: relative; cursor: default; min-width: 0; }
+.casa.chiara { background: #f0dcb4; color: #a5683c; } .casa.nera { background: #b5764a; color: #f3dfb8; }
+.casa.ultima.chiara { background: #f0cd6c; } .casa.ultima.nera { background: #cf963a; }
+.casa.scelta { box-shadow: inset 0 0 0 calc(var(--lato) / 170) var(--red); }
+.casa.scacco { background: radial-gradient(circle, #ff5a41 20%, #d23a28 55%, #a92a1b); }
+.casa.mossa { cursor: grab; } .casa.meta { cursor: pointer; }
+.casa.deve { box-shadow: inset 0 0 0 calc(var(--lato) / 150) var(--red); animation: deve 1.4s ease-in-out infinite alternate; } @keyframes deve { to { box-shadow: inset 0 0 0 calc(var(--lato) / 150) #ffd573; } }
+.casa.consiglio { box-shadow: inset 0 0 0 calc(var(--lato) / 110) #ffd573, inset 0 0 calc(var(--lato) / 30) #ffd573; }
+.casa:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+/* Coordinate, solo per gli scacchi. */
+.casa::before, .casa::after { position: absolute; font: 700 clamp(9px, calc(var(--lato) / 52), 13px)/1 'DM Sans', sans-serif; opacity: .85; pointer-events: none; }
+.casa[data-riga]::before { content: attr(data-riga); left: 6%; top: 6%; } .casa[data-col]::after { content: attr(data-col); right: 6%; bottom: 5%; }
+.vie, .pezzi { position: absolute; inset: 0; pointer-events: none; }
+.vie { background-size: 100% 100%; } .pezzi { z-index: 1; }
+/* I segni d'arrivo stanno sopra i pezzi, così si vedono anche dove si mangia. */
+.casa.meta::before { content: ''; z-index: 2; inset: 0; left: 0; top: 0; opacity: 1; background: radial-gradient(circle, rgb(20 70 50 / .62) 0 17%, #0000 18.5%); }
+.casa.mangia::before { background: none; inset: 3%; border: calc(var(--lato) / 95) solid rgb(195 43 30 / .85); border-radius: 50%; }
+.casa.meta.mira { box-shadow: inset 0 0 0 calc(var(--lato) / 130) #fff8; background-color: #7fae77; }
+.casa.mangia.mira { background-color: #e0806a; }
+@media (hover: hover) { .casa.meta:hover { background-color: #7fae77; } .casa.mangia:hover { background-color: #e0806a; } }
+.pezzo { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; will-change: transform; }
+.pezzo img { display: block; width: 100%; height: 100%; padding: 4%; filter: drop-shadow(0 calc(var(--lato) / 330) calc(var(--lato) / 330) rgb(0 0 0 / .35)); }
+.pezzo.trascina { z-index: 5; } .pezzo.trascina img { scale: 1.18; filter: drop-shadow(0 8px 8px rgb(0 0 0 / .4)); }
+.pezzo.preso { opacity: .3; }
+.promo { position: absolute; inset: 0; z-index: 6; background: rgb(20 12 6 / .5); }
+.promo > div { position: absolute; top: 0; left: calc(var(--c) * 12.5%); width: 12.5%; display: grid; background: var(--cream); border-radius: 0 0 10px 10px; box-shadow: var(--shadow); overflow: hidden; }
+.promo button { aspect-ratio: 1; } .promo button + button { border-top: 1px solid var(--line); } .promo button:is(:hover, :focus-visible) { background: var(--gold); outline: 0; } .promo img { display: block; width: 100%; padding: 6%; }
+.voce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Le targhe dei giocatori. */
+.targa { position: relative; display: grid; grid-template: 'faccia chi presi tempo' auto / auto auto 1fr auto; align-items: center; gap: 0 11px; min-height: 52px; padding: 5px 8px 5px 6px; border-radius: 28px 14px 14px 28px; background: rgb(6 38 28 / .72); transition: background .2s; }
+.targa.sopra { grid-area: sopra; } .targa.sotto { grid-area: sotto; } .targa:empty { visibility: hidden; }
+.targa .face { grid-area: faccia; } .targa.via .face { opacity: .55; }
+.chi { grid-area: chi; display: grid; line-height: 1.2; min-width: 0; } .chi > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .chi b { max-width: 150px; } .chi small { color: #c3dccf; font-size: 13px; }
+.targa.turno { background: var(--gold); color: var(--ink); } .targa.turno .chi small { color: var(--ink); }
+.tempo { grid-area: tempo; font: 700 22px/1 'DM Sans', sans-serif; font-variant-numeric: tabular-nums; padding: 8px 10px; min-width: 76px; text-align: center; border-radius: 9px; background: rgb(0 0 0 / .32); color: #dcebe2; }
+.tempo.corre { background: var(--ink); color: var(--cream); } .tempo.poco { background: var(--red); color: #fff; }
+.presi { grid-area: presi; display: flex; align-items: center; min-width: 0; justify-content: flex-end; }
+.presi img { width: 21px; height: 21px; margin-left: -9px; flex: none; filter: drop-shadow(0 0 1px var(--cream)) drop-shadow(0 0 .6px var(--cream)); } .presi img:first-child { margin-left: 0; } .presi img.altro { margin-left: -2px; } .presi b { margin-left: 6px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.targa .bubble { z-index: 5; top: auto; bottom: 7px; left: auto; right: 8px; transform: none; max-width: calc(100% - 66px); pointer-events: none; } .targa.sotto .bubble { top: 7px; bottom: auto; } .targa:has(.tempo) .bubble { right: 90px; max-width: calc(100% - 148px); }
+
+.board .actions { grid-area: azioni; position: static; max-width: var(--lato); justify-self: center; justify-content: center; }
+.board .actions .offer { background: var(--gold); color: var(--ink); }
+.board .shout { font-size: clamp(44px, calc(var(--lato) / 6.5), 110px); text-align: center; }
+
+/* Schermo largo: targhe e comandi di fianco alla scacchiera. */
+.board.largo { grid-template: 'legno sopra' auto 'legno azioni' minmax(0, 1fr) 'legno sotto' auto / auto 240px; column-gap: 22px; padding-block: var(--orlo); }
+.largo .targa { grid-template: 'faccia chi' auto 'presi presi' 29px 'tempo tempo' auto / auto 1fr; padding: 10px; border-radius: 16px; gap: 8px 12px; }
+.largo .presi { justify-content: flex-start; padding-left: 3px; } .largo .presi img { width: 27px; height: 27px; margin-left: -16px; } .largo .presi img:first-child { margin-left: 0; } .largo .presi img.altro { margin-left: -8px; } .largo .tempo { font-size: 32px; padding: 10px; }
+.board.largo .actions { max-width: none; justify-self: stretch; align-self: end; display: grid; gap: 8px; justify-content: stretch; align-items: stretch; } .largo .actions .chip { text-align: center; } .largo .yours { font-size: 25px; margin: 0 0 4px; text-align: center; }
+.largo .targa.sopra .bubble { top: calc(100% + 9px); bottom: auto; left: 10px; right: auto; max-width: 220px; } .largo .targa.sotto .bubble { top: auto; bottom: 66px; left: auto; right: 10px; max-width: 220px; }
+
+@media (max-width: 640px) {
+  .felt.board { gap: 7px; } .felt.board:not(.largo) { grid-template-columns: calc(var(--lato) + 12px); } .legno { padding: 6px; border-radius: 8px; }
+  .targa { min-height: 48px; gap: 0 9px; } .chi b { font-size: 14.5px; } .chi small { font-size: 12px; } .tempo { font-size: 19px; min-width: 66px; padding: 7px 8px; }
+  .board:not(.largo) .targa { grid-template: 'faccia chi tempo' auto 'faccia presi tempo' auto / auto minmax(0, 1fr) auto; min-height: 62px; align-content: center; gap: 1px 10px; } .chi b { max-width: none; } .board:not(.largo) .presi { justify-content: flex-start; }
+  .presi img { width: 18px; height: 18px; margin-left: -10px; } .presi img.altro { margin-left: -4px; }
+  .board:not(.largo) .actions { max-width: calc(100vw - 16px); width: max-content; flex-wrap: nowrap; }
+  .board:not(.largo) .yours { display: none; } /* lo dice già la targa */
+}
+
+/* Largo ma basso, come un telefono di traverso: targhe strette e comandi in fila. */
+.basso .targa { grid-template: 'faccia chi chi' auto 'presi presi tempo' 30px / auto 1fr auto; padding: 5px 7px; gap: 2px 8px; } .basso .avatar { zoom: .8; } .basso .tempo { font-size: 17px; min-width: 54px; padding: 7px 6px; }
+.basso .chi b { font-size: 14.5px; } .basso .chi small { font-size: 12px; } .basso .presi img { width: 19px; height: 19px; margin-left: -10px; }
+.board.basso .actions { display: flex; gap: 6px; } .basso .actions .chip { flex: 1 1 auto; padding: 7px 9px; font-size: 13.5px; } .basso .yours { display: none; }
+.basso .targa.sotto .bubble { bottom: 40px; }
+@media (max-height: 480px) and (min-width: 641px) { .table:has(.board) .quick { display: none; } .table:has(.board) .bar { min-height: 48px; padding-block: 3px; } } /* le frasi veloci restano nella chat */
+
+/* Nessuno gioca ancora: solo la scacchiera, in mezzo. */
+.board.largo:has(> .targa:empty) { grid-template-columns: auto 0; column-gap: 0; }
+@media (max-width: 350px) { .tempo { font-size: 16px; min-width: 54px; padding: 7px 5px; } .board .actions .chip { padding: 8px; font-size: 12.5px; } }
+
+/* Le tessere in sala: due pezzi sul legno al posto delle carte. */
+.game:is(.dama, .scacchi) .art { background: conic-gradient(#b5764a 25%, #d9ac78 0 50%, #b5764a 0 75%, #d9ac78 0) 50% 0 / 94.7px 94.7px; }
+.game .art img.piece { width: 104px; top: 20px; margin-left: -52px; border-radius: 0; box-shadow: none; filter: drop-shadow(0 5px 5px rgb(0 0 0 / .35)); }
+.game .art img.piece:first-child { transform: translateX(-36px) rotate(-6deg); } .game .art img.piece:last-child { transform: translateX(38px) rotate(6deg); }
+.game:hover .art img.piece:first-child { transform: translate(-46px, -5px) rotate(-11deg); } .game:hover .art img.piece:last-child { transform: translate(48px, -5px) rotate(11deg); }
+@media (max-width: 640px) { .game:is(.dama, .scacchi) .art { background-size: 104px 104px; } .game .art img.piece { width: 80px; margin-left: -40px; top: 13px; } .game .art img.piece:first-child { transform: translateX(-28px) rotate(-6deg); } .game .art img.piece:last-child { transform: translateX(30px) rotate(6deg); } }

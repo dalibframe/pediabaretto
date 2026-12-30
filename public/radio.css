@@ -1,0 +1,22 @@
+/* ---------- radio ---------- */
+.radiobtn { position: relative; }
+.awning .radiobtn { width: 40px; height: 40px; border-radius: 11px; background: var(--ink); display: grid; place-items: center; flex: none; margin-right: -10px; } .awning .radiobtn:hover { background: #47352a; }
+.radiobtn.on, .tools .radiobtn.on:hover { background: var(--red); }
+.radiobtn.nuova::after { content: ''; position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px var(--bottle-2); }
+.r-avviso { display: flex; align-items: center; gap: 12px; justify-content: space-between; } .r-avviso span { overflow-wrap: anywhere; } .toast .r-avviso .ghost { box-shadow: inset 0 0 0 1.500px rgb(255 255 255 / .4); padding: 6px 12px; } .toast .r-avviso .ghost:hover { background: rgb(255 255 255 / .12); }
+
+dialog.radio .sheet { gap: 13px; }
+.r-onda { display: flex; align-items: center; gap: 10px; background: var(--ink); color: var(--cream); border-radius: 14px; padding: 12px 14px; min-height: 66px; }
+.r-onda .muted { color: inherit; } .r-onda .ghost { box-shadow: inset 0 0 0 1.500px rgb(255 255 255 / .4); } .r-onda .ghost:hover { background: rgb(255 255 255 / .12); }
+.r-chi { display: grid; flex: 1; min-width: 0; line-height: 1.3; } .r-chi small { color: var(--gold); font-weight: 600; } .r-chi b { font: 400 19px/1.25 var(--display); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.r-nota { background: rgb(195 59 43 / .12); color: var(--red-2); font-weight: 600; border-radius: 10px; padding: 9px 13px; }
+.r-volume { display: flex; align-items: center; gap: 14px; font-weight: 600; font-size: 14.500px; } .r-volume input { flex: 1; min-width: 0; accent-color: var(--red); }
+.r-tavolo { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; background: rgb(226 165 47 / .24); border-radius: 12px; padding: 9px 13px; } .r-tavolo p { flex: 1 1 170px; overflow-wrap: anywhere; } .r-tavolo button { padding: 7px 13px; }
+.r-cerca { display: flex; gap: 8px; }
+.r-testa { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 32px; } .r-testa h3 { overflow-wrap: anywhere; }
+.r-lista ul { max-height: 270px; overflow-y: auto; margin: 0 -8px; padding: 0 8px; }
+.r-lista li { display: flex; align-items: center; border-top: 1px solid var(--line); } .r-lista li.on { background: rgb(226 165 47 / .24); }
+.r-voce { flex: 1; min-width: 0; display: grid; padding: 8px 6px; line-height: 1.3; } .r-voce:hover b { text-decoration: underline; } .r-voce b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .r-voce small { color: var(--ink-2); min-height: 1.3em; }
+.r-stella { width: 42px; height: 42px; font-size: 22px; line-height: 1; text-align: center; border-radius: 10px; flex: none; color: inherit; } .r-stella[aria-pressed=true] { color: #a86f08; } .r-onda .r-stella[aria-pressed=true] { color: var(--gold); } .r-stella:hover { background: rgb(128 100 70 / .18); }
+
+@media (max-width: 640px) { .awning .radiobtn { width: 36px; height: 36px; margin: 0 2px 0 auto; } .r-lista ul { max-height: none; } .r-onda { padding: 10px 12px; gap: 6px; } .r-chi b { font-size: 17px; } }
