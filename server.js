@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { attach } from './src/ws.js';
 import { Store } from './src/db.js';
 import { Baretto } from './src/baretto.js';
-import { toSvg, toTerminal } from './src/qr.js';
+import { toTerminal } from './public/qr.js';
 
 const { values: args } = parseArgs({ options: { port: { type: 'string' }, data: { type: 'string' }, 'reset-pin': { type: 'string' }, pin: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
 if (args.help) {
@@ -47,17 +47,12 @@ const HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache',
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws:; frame-ancestors 'none'",
 };
-let urls = [];
 
 const server = createServer(async (req, res) => {
   const reply = (code, type, body) => { res.writeHead(code, { ...HEADERS, 'Content-Type': type }); res.end(req.method === 'HEAD' ? undefined : body); };
   try {
     if (req.method !== 'GET' && req.method !== 'HEAD') return reply(405, 'text/plain', 'Metodo non ammesso');
     const url = new URL(req.url, 'http://x');
-    if (url.pathname === '/qr.svg') {
-      const u = url.searchParams.get('u') ?? '';
-      return urls.some(x => u === x || u.startsWith(`${x}/`)) && u.length <= 100 ? reply(200, TYPES['.svg'], toSvg(u)) : reply(400, 'text/plain', 'Indirizzo non valido');
-    }
     const file = normalize(join(root, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
     if (!file.startsWith(root + sep)) return reply(404, 'text/plain', 'Non trovato');
     reply(200, TYPES[extname(file)] ?? 'application/octet-stream', await readFile(file));
@@ -79,7 +74,7 @@ server.on('error', e => {
 server.on('listening', () => {
   port = server.address().port;
   const ips = addresses();
-  urls = baretto.urls = (ips.length ? ips : ['localhost']).map(ip => `http://${ip}:${port}`);
+  const urls = baretto.urls = (ips.length ? ips : ['localhost']).map(ip => `http://${ip}:${port}`);
   const bold = s => `\x1b[1;33m${s}\x1b[0m`;
   console.log(`\n  PediaBaretto è aperto.\n\n  Tu:         ${bold(`http://localhost:${port}`)}\n  Gli altri:  ${urls.map(bold).join('\n              ')}\n`);
   console.log(toTerminal(urls[0]));

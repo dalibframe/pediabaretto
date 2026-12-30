@@ -15,21 +15,23 @@ const pick = a => a[randomInt(a.length)];
 const text = (x, max) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 export class Baretto {
-  constructor(store, { speed = 1, urls = [], rate = 20 } = {}) {
+  constructor(store, { speed = 1, urls = [], rate = 20, manual = false, rts = new Map() } = {}) {
     this.store = store;
     this.speed = speed;
     this.urls = urls;
     this.rate = rate; // messaggi al secondo per connessione
+    this.manual = manual; // niente timer: le scadenze (rt.due) le fa scattare chi usa la classe
     this.conns = new Map();   // pid → Set di connessioni
     this.tables = new Map();
     this.rt = new Map();      // dati volatili dei tavoli: timer, spettatori, segni
     this.invites = new Map();
     this.locks = new Map();
-    for (const t of store.loadLive()) { this.tables.set(t.id, t); this.rt.set(t.id, this.newRt()); }
+    for (const t of store.loadLive()) { this.tables.set(t.id, t); this.rt.set(t.id, rts.get(t.id) ?? this.newRt()); }
+    if (manual) return;
     this.sweeper = setInterval(() => this.sweep(), 10000);
     this.sweeper.unref();
   }
-  newRt() { return { timer: null, turnAt: Date.now(), watchers: new Set(), away: new Map(), emptySince: Date.now(), hints: [], signed: new Set(), last: new Map() }; }
+  newRt() { return { timer: null, due: null, turnAt: Date.now(), watchers: new Set(), away: new Map(), emptySince: Date.now(), hints: [], signed: new Set(), last: new Map() }; }
   stop() { this.stopped = true; clearInterval(this.sweeper); clearTimeout(this.lobbyTimer); for (const r of this.rt.values()) clearTimeout(r.timer); }
 
   // ---------- connessioni ----------
@@ -70,7 +72,7 @@ export class Baretto {
       invites: [...this.invites.values()].filter(i => i.to === player.id).map(i => this.inviteView(i)), badges: Object.entries(BADGES).map(([key, b]) => ({ key, name: b.name, text: b.text })) };
   }
 
-  disconnect(c) {
+  disconnect(c, at = Date.now()) {
     const set = c.me && this.conns.get(c.me);
     if (!set || this.stopped) return;
     set.delete(c);
@@ -79,7 +81,7 @@ export class Baretto {
     this.store.seen(c.me);
     for (const [id, rt] of this.rt) if (rt.watchers.delete(c.me)) this.push(this.tables.get(id));
     const t = this.tableOf(c.me);
-    if (t) { this.rt.get(t.id).away.set(c.me, Date.now()); this.push(t); this.schedule(t); }
+    if (t) { this.rt.get(t.id).away.set(c.me, at); this.push(t); this.schedule(t); }
     this.lobby();
   }
 
@@ -186,21 +188,36 @@ export class Baretto {
     const rt = this.rt.get(t.id);
     if (!rt || this.stopped) return;
     clearTimeout(rt.timer);
-    rt.timer = null;
+    rt.timer = rt.due = null;
     const here = this.humans(t).some(s => this.online(s.pid));
     if (here) rt.emptySince = null; else rt.emptySince ??= Date.now();
     if (!here || (t.status !== 'play' && t.status !== 'between')) return; // senza nessuno la partita aspetta
-    const later = (ms, fn) => { rt.timer = setTimeout(() => { try { fn(); } catch (e) { console.error(e); } }, Math.max(0, ms)); };
-    const since = Date.now() - rt.turnAt;
-    if (t.status === 'between') return later(BETWEEN * this.speed - since, () => this.nextHand(t));
-    const h = t.match.hand;
-    if (h.phase === 'collect') return later((h.g === 'scopa' ? 1400 : 1300) * this.speed, () => { advance(t.match); this.after(t); });
+    const ms = this.delay(t, rt);
+    if (ms === null) return;
+    rt.due = Date.now() + Math.max(0, ms);
+    if (!this.manual) rt.timer = setTimeout(() => { try { this.fire(t); } catch (e) { console.error(e); } }, Math.max(0, ms));
+  }
+
+  // Tra quanto deve succedere qualcosa a questo tavolo, o null se si aspetta una persona.
+  delay(t, rt) {
+    const since = Date.now() - rt.turnAt, h = t.match.hand;
+    if (t.status === 'between') return BETWEEN * this.speed - since;
+    if (h.phase === 'collect') return (h.g === 'scopa' ? 1400 : 1300) * this.speed;
     const s = t.seats[h.turn];
-    if (s.bot || s.left) return later((650 + randomInt(700)) * this.speed, () => this.botPlays(t, h.turn, s.level ?? 2));
+    if (s.bot || s.left) return (650 + randomInt(700)) * this.speed;
     const waits = [];
     if (t.opts.timer) waits.push(t.opts.timer * 1000 * this.speed - since);
     if (!this.online(s.pid)) waits.push(Math.max(1200 * this.speed, (rt.away.get(s.pid) ?? rt.turnAt) + AWAY * this.speed - Date.now()));
-    if (waits.length) later(Math.min(...waits), () => this.botPlays(t, h.turn, 2));
+    return waits.length ? Math.min(...waits) : null;
+  }
+
+  // La scadenza è arrivata.
+  fire(t) {
+    const h = t.match.hand;
+    this.rt.get(t.id).due = null;
+    if (t.status === 'between') return this.nextHand(t);
+    if (h.phase === 'collect') { advance(t.match); return this.after(t); }
+    this.botPlays(t, h.turn, t.seats[h.turn].level ?? 2);
   }
 
   botPlays(t, seat, level) {

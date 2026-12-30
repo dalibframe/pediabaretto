@@ -1,4 +1,4 @@
-// Il server vero e proprio: file statici, percorsi ostili, QR, connessioni da altri siti.
+// Il server vero e proprio: file statici, percorsi ostili, connessioni da altri siti.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-test('file statici, percorsi ostili, QR e origine del WebSocket', async t => {
+test('file statici, percorsi ostili e origine del WebSocket', async t => {
   const data = mkdtempSync(join(tmpdir(), 'baretto-')), port = 20000 + (process.pid % 20000);
   const server = spawn(process.execPath, [join(import.meta.dirname, '..', 'server.js'), '--port', String(port), '--data', data]);
   t.after(() => { server.kill(); rmSync(data, { recursive: true, force: true }); });
@@ -26,9 +26,6 @@ test('file statici, percorsi ostili, QR e origine del WebSocket', async t => {
   assert.match((await get('/app.js')).type, /javascript/);
   for (const p of ['/../server.js', '/..%2f..%2fserver.js', '/%2e%2e/src/db.js', '/%ff', '/fonts', '/nonesiste']) assert.equal((await get(p)).code, 404, p);
   assert.equal((await get('/', {}, 'POST')).code, 405);
-  const url = out.match(/Gli altri:\s+\S*?(http:\/\/[\w.]+:\d+)/)[1];
-  assert.match((await get(`/qr.svg?u=${encodeURIComponent(`${url}/#/t/ABCD`)}`)).body, /^<svg/);
-  assert.equal((await get('/qr.svg?u=http://altrove.example')).code, 400);
   const ws = origin => get('/ws', { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', Origin: origin });
   assert.equal((await ws(`http://127.0.0.1:${port}`)).code, 101);
   assert.equal((await ws('http://altrove.example')).code, 400);
