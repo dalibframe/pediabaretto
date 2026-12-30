@@ -1,9 +1,11 @@
 // Le stanze del baretto: ingresso, sala, classifica, storico, schede, regole.
 import { ask, token, online } from './net.js';
-import { h, avatar, toast, oops, dialog, choice, check, when, signed, GAMES, goal, punti } from './ui.js';
-import { cardUrl, AVATARS } from './cards.js';
+import { h, avatar, toast, oops, dialog, choice, check, when, signed, GAMES, goal, punti, volto } from './ui.js';
+import { VOLTI } from './facce.js';
+import { cardUrl, AVATARS, SUITS } from './cards.js';
 import { pieceUrl } from './pieces.js';
 import { resultTable, shareBox, teamName, SIGNS } from './table.js';
+import { apri as apriAspetto, seme } from './aspetto.js';
 
 const pct = (won, played) => (played ? `${Math.round((won / played) * 100)}%` : '–');
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -71,7 +73,7 @@ export class Lobby {
     const free = t.seats.filter(s => !s || s.bot).length, wait = t.status === 'wait';
     const enter = () => ask('join', { table: t.id }).then(() => this.go('tavolo')).catch(oops);
     return h('article.trow', {}, h('div', {}, h('b', {}, t.name), h('small', {}, `${GAMES[t.game].name} in ${t.n}, ${goal(t.game, t.opts.target)}${t.opts.private ? ' · privato' : ''}${t.scores && !GAMES[t.game].board ? ` · ${punti(t.scores)}` : ''}`)),
-      h('div.faces', {}, t.seats.map(s => (s ? h('span', { title: s.name }, avatar(s.avatar, 34)) : h('span.avatar.hole', { style: { width: '34px', height: '34px' } }, '?')))),
+      h('div.faces', {}, t.seats.map(s => (s ? h('span', { title: s.name }, volto(s, 34)) : h('span.avatar.hole', { style: { width: '34px', height: '34px' } }, '?')))),
       wait && free ? h('button.primary', { type: 'button', onclick: enter }, 'Siediti') : t.opts.private ? null : h('button.ghost', { type: 'button', onclick: () => this.go(`guarda/${t.id}`) }, 'Guarda'));
   }
 }
@@ -100,7 +102,7 @@ function createBox(state, go, game, guest = null) {
       choice(g.board ? 'Se giochi col bot' : 'Bot', 'level', [[1, 'Tranquilli'], [2, 'Svegli'], [3, 'Spietati']], o.level, v => { o.level = v; }),
       h('details', {}, h('summary', {}, 'Varianti'),
         game === 'tressette' || game === 'trittico' ? check('Accuse', 'Napoletana e buongioco valgono punti', o.accuse, v => { o.accuse = v; }) : null,
-        game === 'scopa' || game === 'trittico' || game === 'scopone' ? [check('Napola', 'Asso, due e tre di denari: 3 punti, e uno in più per ogni carta di seguito', o.napola, v => { o.napola = v; }), check('Re bello', 'Il re di denari vale un punto', o.rebello, v => { o.rebello = v; }), game !== 'scopone' && check('Asso pigliatutto', 'L’asso prende tutta la tavola, ma non fa scopa', o.asso, v => { o.asso = v; })] : null,
+        game === 'scopa' || game === 'trittico' || game === 'scopone' ? [check('Napola', `Asso, due e tre di ${SUITS[0]}: 3 punti, e uno in più per ogni carta di seguito`, o.napola, v => { o.napola = v; }), check('Re bello', `Il re di ${SUITS[0]} vale un punto`, o.rebello, v => { o.rebello = v; }), game !== 'scopone' && check('Asso pigliatutto', 'L’asso prende tutta la tavola, ma non fa scopa', o.asso, v => { o.asso = v; })] : null,
         check('Tavolo privato', 'Si entra solo con invito o codice', o.private, v => { o.private = v; })),
       others.length ? h('fieldset.choice', {}, h('legend', {}, 'Invita subito'), others.map(p => h('label', {}, h('input', { type: 'checkbox', checked: pick.has(p.id), onchange: e => (e.target.checked ? pick.add(p.id) : pick.delete(p.id)) }), h('span', {}, avatar(p.avatar, 22), p.name)))) : null,
       h('div.row.end', {}, guest ? null : h('button.ghost', { type: 'button', onclick: () => send(true) }, 'Gioca subito coi bot'), h('button.primary', { type: 'button', onclick: () => send(false) }, guest ? 'Manda la sfida' : 'Apri il tavolo'))].filter(Boolean));
@@ -114,7 +116,7 @@ function matchRow(m, go, pid = null) {
   const note = m.forfeit ? 'a tavolino' : m.ranked ? (m.winner < 0 ? 'patta' : null) : m.winner < 0 ? 'patta, amichevole coi bot' : 'amichevole coi bot';
   return h('button.match', { type: 'button', class: seat && m.winner >= 0 ? (seat.team === m.winner && !seat.left ? 'won' : 'lost') : null, onclick: () => matchBox(m.id, go) },
     h('span.when', {}, h('b', {}, `${GAMES[m.game].name}${m.n === 2 ? '' : ` in ${m.n}`}`), h('small', {}, [when(m.ended), note].filter(Boolean).join(' · '))),
-    h('span.sides', {}, teams.map(t => h('span', { class: t === m.winner ? 'winner' : null }, h('span.faces', {}, m.seats.filter(s => s.team === t).map(s => avatar(s.avatar, 26))), h('span', {}, teamName(m.seats, m.n, t)), h('b', {}, punti([m.scores[t]]))))),
+    h('span.sides', {}, teams.map(t => h('span', { class: t === m.winner ? 'winner' : null }, h('span.faces', {}, m.seats.filter(s => s.team === t).map(s => volto(s, 26))), h('span', {}, teamName(m.seats, m.n, t)), h('b', {}, punti([m.scores[t]]))))),
     seat && m.ranked ? h('span.delta', { class: seat.delta >= 0 ? 'up' : 'down' }, signed(seat.delta)) : h('span'));
 }
 async function matchBox(id, go) {
@@ -178,7 +180,7 @@ export function Profile(state, go, pid) {
       h('header.hero', {}, face, h('div', {}, h('h1', {}, p.name), h('p', {}, played ? `${plural(played, 'partita', 'partite')}, ${plural(won, 'vinta', 'vinte')} (${pct(won, played)})${p.streak.count > 1 && !p.streak.patta ? `. ${p.streak.won ? 'Ha vinto' : 'Ha perso'} le ultime ${p.streak.count}` : ''}.` : 'Non ha ancora finito una partita.'), h('small', {}, `Socio dal ${new Date(p.created).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}`)),
         me ? h('div.row', {}, h('button.ghost', { type: 'button', onclick: () => {
           const d = dialog('Cambia faccia', h('div.faces.wrap', {}, Array.from({ length: AVATARS }, (_, i) => h('button.face', { type: 'button', 'aria-label': `Figura ${i + 1}`, onclick: () => ask('avatar', { avatar: i }).then(() => { state.me.avatar = i; d.close(); go(`p/${pid}`, true); }).catch(oops) }, avatar(i, 60)))));
-        } }, 'Cambia faccia'), h('button.ghost', { type: 'button', onclick: () => ask('logout', { token: token.get() }).finally(() => { token.set(null); location.hash = ''; location.reload(); }) }, 'Esci')) : null),
+        } }, 'Cambia faccia'), h('button.ghost', { type: 'button', onclick: apriAspetto }, 'Aspetto'), h('button.ghost', { type: 'button', onclick: () => ask('logout', { token: token.get() }).finally(() => { token.set(null); location.hash = ''; location.reload(); }) }, 'Esci')) : null),
       h('div.stats', {}, Object.entries(GAMES).map(([k, g]) => { const x = p.games.find(y => y.game === k); return h('div.stat', {}, h('small', {}, g.name), h('b', {}, p.elo[k] ?? '–'), h('span', {}, x ? `${x.won} su ${x.played} vinte` : 'mai giocata')); })),
       h('div.cols', {}, h('section.panel', {}, h('h2', {}, 'Testa a testa'), vs(p.rivals, 'Nessun avversario in carne e ossa, per ora.')), h('section.panel', {}, h('h2', {}, 'Compagni'), vs(p.mates, 'Nessuna partita a coppie con altri giocatori.'))),
       h('section.panel', {}, h('h2', {}, `Medaglie, ${got.size} su ${state.badges.length}`), h('ul.badges', {}, state.badges.map(b => h('li', { class: got.has(b.key) ? 'got' : null }, h('b', {}, b.name), h('small', {}, b.text), got.has(b.key) ? h('time', {}, when(got.get(b.key))) : null)))),
@@ -192,7 +194,7 @@ export function Rules() {
   const order = (cards, vals) => h('div.order', {}, cards.map((c, i) => h('figure', {}, h('img', { src: cardUrl(c), alt: '' }), h('figcaption', {}, vals[i]))));
   return { root: h('main.page.rules', {}, h('h1', {}, 'Regole'),
     h('section.panel', {}, h('h2', {}, 'Briscola'), h('p', {}, 'Tre carte a testa e una scoperta che dà la briscola. Si gioca quello che si vuole: vince la carta più alta del primo seme giocato, o la briscola più alta. Chi prende pesca per primo e riapre. In tutto ci sono 120 punti: con 61 si vince la smazzata.'),
-      order([30, 32, 39, 38, 37, 36], ['11', '10', '4', '3', '2', '0']), h('p', {}, 'In tre si toglie il due di coppe. In quattro si gioca a coppie, e quando il mazzo finisce i compagni si guardano le carte.'),
+      order([30, 32, 39, 38, 37, 36], ['11', '10', '4', '3', '2', '0']), h('p', {}, 'In tre si toglie il due di ', seme(1), '. In quattro si gioca a coppie, e quando il mazzo finisce i compagni si guardano le carte.'),
       h('h3', {}, 'I segni'), h('p', {}, 'A coppie puoi dire al compagno che briscola hai. Ogni avversario ha una possibilità su cinque di accorgersene, e nessuno ti obbliga a dire la verità.'), h('ul.signlist', {}, Object.values(SIGNS).map(([i, n, how]) => h('li', {}, h('span', {}, i), h('b', {}, n), ` ${how}`)))),
     h('section.panel', {}, h('h2', {}, 'Briscola chiamata'), h('p', {}, 'In cinque, otto carte a testa e niente mazzo. Prima c’è l’asta: a turno si chiama una carta per valore, dall’asso al due, e chi rilancia deve scendere. Chi passa è fuori, e chi arriva al due ha chiuso. Se i primi quattro passano, il mazziere, che parla per ultimo, deve chiamare lui: le carte non si ridanno.'),
       order([30, 32, 39, 38, 37, 36, 35, 34, 33, 31], ['Asso', 'Tre', 'Re', 'Cavallo', 'Fante', '7', '6', '5', '4', '2']),
@@ -202,7 +204,7 @@ export function Rules() {
         h('tbody', {}, [['Vince la chiamata', 2, 1, -1], ['Perde la chiamata', -2, -1, 1], ['Da solo, vince', 4, '–', -1], ['Da solo, perde', -4, '–', 1]].map(([l, ...v]) => h('tr', {}, h('th', { scope: 'row' }, l), v.map(x => h('td', {}, x === '–' ? x : signed(x))))))),
       h('p', {}, 'La partita dura 3, 5 o 10 smazzate e i punti possono andare sotto zero. Vince chi ne ha di più; se in testa c’è un pari si continua.')),
     h('section.panel', {}, h('h2', {}, 'Scopa'), h('p', {}, 'Tre carte a testa, quattro in tavola. Con una carta prendi quella uguale o un gruppo che faccia la stessa somma; se in tavola c’è la carta uguale devi prendere quella. Se svuoti la tavola è scopa, tranne che con l’ultima carta della smazzata.'),
-      h('p', {}, 'A fine smazzata si conta un punto per: più carte, più denari, il settebello, la primiera e ogni scopa. A pari carte, denari o primiera il punto non va a nessuno.'), order([6, 5, 0, 4, 3, 2, 1, 9], ['21', '18', '16', '15', '14', '13', '12', '10']), h('p.muted', {}, 'Valori per la primiera: conta la carta migliore di ogni seme, e chi resta senza un seme non concorre.')),
+      h('p', {}, 'A fine smazzata si conta un punto per: più carte, più ', seme(0), ', il settebello, la primiera e ogni scopa. A pari carte, ', seme(0), ' o primiera il punto non va a nessuno.'), order([6, 5, 0, 4, 3, 2, 1, 9], ['21', '18', '16', '15', '14', '13', '12', '10']), h('p.muted', {}, 'Valori per la primiera: conta la carta migliore di ogni seme, e chi resta senza un seme non concorre.')),
     h('section.panel', {}, h('h2', {}, 'Tressette'), h('p', {}, 'Dieci carte a testa, niente briscola, e si deve rispondere al seme. In due si pesca dopo ogni presa, mostrando la carta. L’asso vale un punto; due, tre e figure un terzo; l’ultima presa un punto. In tutto sono undici.'),
       order([22, 21, 20, 29, 28, 27, 26, 25, 24, 23], ['⅓', '⅓', '1', '⅓', '⅓', '⅓', '0', '0', '0', '0']),
       h('p', {}, h('b', {}, 'Accuse: '), 'asso, due e tre dello stesso seme (napoletana) valgono 3 punti; tre o quattro assi, due o tre (buongioco) ne valgono 3 o 4.'),
@@ -218,5 +220,8 @@ export function Rules() {
       h('p', {}, h('b', {}, 'En passant: '), 'se un pedone avanza di due e si ferma accanto a un tuo pedone, puoi mangiarlo come se avesse fatto un passo solo, ma subito. ', h('b', {}, 'Promozione: '), 'il pedone che arriva in fondo diventa donna, torre, alfiere o cavallo, a scelta.'),
       h('p', {}, h('b', {}, 'Patta: '), 'per accordo, per stallo (chi deve muovere non può, ma non è sotto scacco), se i pezzi rimasti non bastano a dare matto, alla terza volta della stessa posizione, dopo cinquanta mosse a testa senza mangiare né muovere pedoni.'),
       h('p', {}, h('b', {}, 'Orologio e resa: '), 'con l’orologio ognuno ha i suoi minuti per tutta la partita e chi li finisce perde, a meno che all’altro non restino pezzi per dare matto: allora è patta. Chi si arrende o si alza dal tavolo perde.')),
-    h('section.panel', {}, h('h2', {}, 'I bot'), h('p', {}, 'Alle carte non vedono le tue: immaginano centinaia di mani possibili con quello che è uscito e scelgono la mossa che in media rende di più. Se ti alzi o cade la linea, un bot gioca al tuo posto finché non torni.'))) };
+    h('section.panel', {}, h('h2', {}, 'I bot'), h('p', {}, 'Alle carte non vedono le tue: immaginano centinaia di mani possibili con quello che è uscito e scelgono la mossa che in media rende di più. Il carattere conta quando due mosse si equivalgono, o quasi: chi è prudente prende la più sicura, chi ama il rischio l’altra. Quanto sono forti lo decidi tu aprendo il tavolo.'),
+      h('ul.tipi', {}, Object.entries(VOLTI).map(([name, x]) => h('li', {}, volto({ bot: true, name }, 58), h('div', {}, h('b', {}, name), h('small', {}, x.tipo), h('p', {}, x.motto))))),
+      h('p', {}, 'Se ti alzi o cade la linea, un bot gioca al tuo posto finché non torni.')),
+    h('section.panel', {}, h('h2', {}, 'Pomodori e fiori'), h('p', {}, 'Tocca la faccia di chi è al tavolo, o «Tira!» accanto alle frasi, e scegli: pomodori, uova, torte e scarpe, oppure caffè, fiori, baci e applausi. Li vedono tutti, non cambiano la partita e non resta niente. I bot rispondono, e qualcuno se la lega al dito.'))) };
 }

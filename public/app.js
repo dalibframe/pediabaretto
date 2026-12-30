@@ -5,6 +5,7 @@ import { Login, Lobby, History, Ranking, Profile, Rules } from './pages.js';
 import { TableScreen, Replay } from './table.js';
 import { play as sound } from './sound.js';
 import * as radio from './radio.js';
+import * as aspetto from './aspetto.js';
 
 const app = document.getElementById('app'), state = { me: null, lobby: { players: [], tables: [], urls: [] }, chat: [], badges: [], table: null };
 let screen = null, route = null;
@@ -55,6 +56,7 @@ function openTable() {
 
 function enter(r) {
   Object.assign(state, { me: r.me, lobby: r.lobby, chat: r.chat, badges: r.badges });
+  aspetto.entra(state);
   invites.forEach(close => close());
   invites.clear();
   r.invites.forEach(showInvite);
@@ -99,6 +101,8 @@ on('closed', ({ id, reason }) => {
   if (isTable()) { toast(reason); go(''); }
 });
 on('talk', m => { state.table?.chat.push(m); if (isTable()) screen.said(m); }); // anche se sono in un'altra pagina
+on('battuta', x => { if (isTable()) screen.battuta(x); });
+on('lancio', x => { if (isTable()) screen.lancio(x); });
 on('sign', s => { if (isTable()) screen.signed(s); });
 on('wake', name => { sound('knock'); toast(`${name} bussa sul tavolo: tocca a te!`, { cls: 'loud' }); navigator.vibrate?.([80, 60, 80]); });
 on('note', text => toast(text));

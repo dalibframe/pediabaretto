@@ -1,5 +1,6 @@
 // Mattoncini dell'interfaccia. I testi passano sempre da textContent: niente HTML da altri giocatori.
 import { avatarUrl, suitUrl, SUITS } from './cards.js';
+import { VOLTI, voltoUrl } from './facce.js';
 
 export function h(tag, props = {}, ...kids) {
   const [name, ...classes] = tag.split('.'), el = document.createElement(name || 'div');
@@ -17,12 +18,15 @@ export function h(tag, props = {}, ...kids) {
 }
 
 export const avatar = (i, size = 40, cls = '') => h('span.avatar', { class: cls, 'aria-hidden': 'true', style: { width: `${size}px`, height: `${size}px`, 'background-image': `url("${avatarUrl(i ?? 0)}")` } });
+// La faccia di chi sta a un posto: i bot hanno la loro.
+export const volto = (s, size, cls = '') => { const el = avatar(s?.avatar, size, cls); if (s?.bot && VOLTI[s.name]) el.style.backgroundImage = `url("${voltoUrl(s.name)}")`; return el; };
 export const suitIcon = (s, size = 18) => h('img', { src: suitUrl(s), width: size, height: size, alt: SUITS[s] });
 
 // Icone a tratto, uguali su ogni sistema.
 const ICONS = {
   chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>', sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.500 9q2 3 0 6M19 6.500q4 5.500 0 11"/>', mute: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9.500l5 5M22 9.500l-5 5"/>',
   radio: '<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M6 9l11-5M14.500 13H18M14.500 16.500H18"/><circle cx="8.500" cy="14.500" r="2.300"/>',
+  aspetto: '<rect x="4" y="7" width="9.500" height="13.500" rx="1.500" transform="rotate(-9 9 14)"/><path d="M10.500 4.500l8.800 1.400-2.200 13.600-2-.3"/>',
   last: '<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v5h5"/>', exit: '<path d="M13 4H5v16h8M10 12h11M17 8l4 4-4 4"/>',
 };
 export const icon = name => h('img', { width: 23, height: 23, alt: '', src: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fbf3df" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${ICONS[name]}</svg>`)}` });

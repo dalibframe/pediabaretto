@@ -1,12 +1,15 @@
 // La schermata del tavolo: attesa, gioco, conteggio, fine partita. E la moviola, che usa lo stesso panno.
 import { ask, online } from './net.js';
 import { toSvg } from './qr.js';
-import { h, avatar, icon, toast, oops, dialog, confirmBox, copy, signed, GAMES, goal, punti } from './ui.js';
+import { h, avatar, volto, icon, toast, oops, dialog, confirmBox, copy, signed, GAMES, goal, punti } from './ui.js';
 import { Felt, VALORI } from './felt.js';
 import { Board } from './board.js';
 import { cardUrl, cardName, suitUrl, SUITS } from './cards.js';
 import { play as sound, isMuted, toggleMute } from './sound.js';
 import { bottone as radio } from './radio.js';
+import { VOLTI } from './facce.js';
+import { COSE, cosaUrl, lancia } from './lanci.js';
+import { bottone as aspetto, apri as apriAspetto, seme } from './aspetto.js';
 
 const PHRASES = ['Bella!', 'Mannaggia!', 'Muoviti!', 'Che fortuna…', 'Carico!', 'Te l’avevo detto', 'Ci sto', 'Offri tu'], MOSSE = ['Bella mossa!', 'Mannaggia!', 'Muoviti!', 'Non l’avevo vista', 'Te l’avevo detto', 'Ci penso…', 'Tutto calcolato', 'Offri tu'];
 export const SIGNS = {
@@ -26,7 +29,7 @@ export function resultTable(result, names) {
   const pts = result.gamePoints ?? result.points;
   return h('table.points', {},
     h('thead', {}, h('tr', {}, h('th'), names.map(n => h('th', { scope: 'col' }, n)))),
-    h('tbody', {}, result.rows.map(r => h('tr', {}, h('th', { scope: 'row' }, r.label), r.values.map((v, t) => h('td', { class: r.points?.[t] ? 'got' : null }, v, r.points?.[t] ? h('em', {}, `+${r.points[t]}`) : null))))),
+    h('tbody', {}, result.rows.map(r => h('tr', {}, h('th', { scope: 'row' }, r.label === 'Denari' ? seme(0, true) : r.label), r.values.map((v, t) => h('td', { class: r.points?.[t] ? 'got' : null }, v, r.points?.[t] ? h('em', {}, `+${r.points[t]}`) : null))))),
     h('tfoot', {}, result.gamePoints ? null : h('tr', {}, h('th', { scope: 'row' }, 'Guadagnati'), pts.map(p => h('td', {}, `+${p}`))),
       result.scores ? h('tr.total', {}, h('th', { scope: 'row' }, 'Totale'), result.scores.map(p => h('td', {}, p))) : null));
 }
@@ -48,7 +51,7 @@ export class TableScreen {
     this.go = go;
     this.game = state.table.game;
     this.board = !!GAMES[this.game].board;
-    this.felt = new (this.board ? Board : Felt)({ game: state.table.game, onPlay: m => ask('move', { ...m, call: this.call }).then(() => { this.call = null; }).catch(oops), onPlate: pid => go(`p/${pid}`) });
+    this.felt = new (this.board ? Board : Felt)({ game: state.table.game, onPlay: m => ask('move', { ...m, call: this.call }).then(() => { this.call = null; }).catch(oops), onPlate: seat => this.targa(seat) });
     this.score = h('div.score');
     this.title = h('div.tname');
     this.tools = h('div.tools');
@@ -56,14 +59,15 @@ export class TableScreen {
     this.over = h('div.over', { hidden: true });
     this.lines = h('div.lines');
     this.chatInput = h('input', { type: 'text', maxLength: 160, placeholder: 'Scrivi al tavolo', 'aria-label': 'Messaggio al tavolo', autocomplete: 'off' });
-    this.drawer = h('aside.drawer', { hidden: true }, h('header', {}, h('h2', {}, 'Al tavolo'), h('button.x', { type: 'button', 'aria-label': 'Chiudi', onclick: () => this.toggleChat(false) }, '×')),
+    this.drawer = h('aside.drawer', { hidden: true }, h('header', {}, h('h2', {}, 'Al tavolo'), h('button.link', { type: 'button', onclick: apriAspetto }, 'Aspetto'), h('button.x', { type: 'button', 'aria-label': 'Chiudi', onclick: () => this.toggleChat(false) }, '×')),
       this.lines, h('div.chips', {}, (this.board ? MOSSE : PHRASES).map(p => h('button', { type: 'button', onclick: () => this.talk(p) }, p))),
       h('form', { onsubmit: e => { e.preventDefault(); const x = this.chatInput.value.trim(); if (x) this.talk(x); this.chatInput.value = ''; } }, this.chatInput, h('button.primary', {}, 'Invia')));
-    this.quick = h('div.quick', { hidden: true, role: 'group', 'aria-label': 'Frasi veloci' }, (this.board ? MOSSE : PHRASES).map(p => h('button', { type: 'button', onclick: () => this.talk(p) }, p)));
+    this.quick = h('div.quick', { hidden: true, role: 'group', 'aria-label': 'Frasi veloci' }, h('button.tira', { type: 'button', onclick: () => this.targa() }, h('img', { src: cosaUrl('pomodoro'), alt: '', width: 24, height: 24 }), 'Tira!'), (this.board ? MOSSE : PHRASES).map(p => h('button', { type: 'button', onclick: () => this.talk(p) }, p)));
     this.felt.root.append(this.actions, this.over);
-    this.root = h('section.table', {}, h('header.bar', {}, h('button.back', { type: 'button', onclick: () => go('') }, '‹ Sala'), this.title, this.score, this.tools), h('div.stage', {}, this.felt.root, this.quick, this.drawer));
+    this.strato = h('div.lanci', { 'aria-hidden': 'true' });
+    this.root = h('section.table', {}, h('header.bar', {}, h('button.back', { type: 'button', onclick: () => go('') }, '‹ Sala'), this.title, this.score, this.tools), h('div.stage', {}, this.felt.root, this.quick, this.drawer), this.strato);
   }
-  destroy() { this.felt.destroy(); clearInterval(this.count); clearTimeout(this.showTimer); }
+  destroy() { this.via = true; this.felt.destroy(); clearInterval(this.count); clearTimeout(this.showTimer); }
 
   talk(text) { ask('talk', { table: this.t.id, text }).catch(oops); }
   toggleChat(open = this.drawer.hidden) { this.drawer.hidden = !open; this.quick.hidden = open || !this.t.hand; this.unread = 0; this.drawTools(); if (open) this.lines.scrollTop = 1e6; }
@@ -95,6 +99,27 @@ export class TableScreen {
     if (m.seat >= 0 && this.t.hand && !m.kind) this.felt.bubble(m.seat, m.text);
     if (this.drawer.hidden && m.pid !== this.state.me.id) { this.unread = (this.unread ?? 0) + 1; this.drawTools(); }
   }
+  // Battute dei bot e lanci: `dopo` è il ritardo in millisecondi, così la risposta arriva dopo il pomodoro.
+  poi(ms, fn) { setTimeout(() => { if (!this.via && this.t?.hand) fn(); }, ms); }
+  battuta({ seat, text, dopo }) { this.poi(dopo, () => { if (this.t.seats[seat]?.bot) this.felt.bubble(seat, text, 'bot', 3800); }); }
+  lancio(x) { this.poi(x.dopo, () => lancia(this.strato, seat => this.felt.volto(seat), x)); }
+  // Chi sta al tavolo: chi è, la sua scheda, e qualcosa da tirargli.
+  targa(seat) {
+    const { t } = this, altri = t.seats.map((_, i) => i).filter(i => i !== t.me && t.seats[i] && !t.seats[i].left);
+    if (seat === undefined && !altri.length) return toast('Al tavolo non c’è nessun altro');
+    let a = seat ?? (altri.includes(this.bersaglio) ? this.bersaglio : altri[0]);
+    const chi = h('div.bersagli'), s = () => this.t.seats[a], puo = t.me >= 0 && t.hand;
+    const tira = cosa => { d.close(); this.bersaglio = a; ask('lancia', { a, cosa }).catch(oops); };
+    const disegna = () => chi.replaceChildren(...(seat === undefined && altri.length > 1 ? altri.map(i => h('button', { type: 'button', 'aria-pressed': String(i === a), onclick: () => { a = i; disegna(); } }, volto(t.seats[i], 52), h('small', {}, t.seats[i].name)))
+      : [h('div.carta-tipo', {}, volto(s(), 76), h('div', {}, h('b', {}, s().name), h('small', {}, s().bot ? VOLTI[s().name]?.tipo ?? 'bot' : s().online ? 'al tavolo' : 'scollegato'), s().bot ? h('p', {}, VOLTI[s().name]?.motto) : h('button.link', { type: 'button', onclick: () => { d.close(); this.go(`p/${s().pid}`); } }, 'Vedi la scheda')))]));
+    const d = dialog(puo ? 'Cosa tiri?' : 'Chi è', chi, puo ? h('div.cose', {}, Object.entries(COSE).map(([k, x]) => h('button', { type: 'button', class: x.bene ? 'bene' : null, onclick: () => tira(k) }, h('img', { src: cosaUrl(k), alt: '', width: 46, height: 46 }), h('small', {}, x.nome)))) : null);
+    disegna();
+  }
+  scegliBot(seat) {
+    const seduti = this.t.seats.filter(s => s?.bot).map(s => s.name), metti = nome => { d.close(); ask('seat', { seat, nome }).catch(oops); };
+    const d = dialog('Chi fai sedere?', h('button.primary.big', { type: 'button', onclick: () => metti() }, 'Uno a caso'),
+      h('ul.tipi', {}, Object.entries(VOLTI).map(([name, x]) => h('li', {}, h('button', { type: 'button', disabled: seduti.includes(name), onclick: () => metti(name) }, volto({ bot: true, name }, 58), h('div', {}, h('b', {}, name), h('small', {}, seduti.includes(name) ? 'è già seduto' : x.tipo), h('p', {}, x.motto)))))));
+  }
   signed({ seat, sign, spotted }) {
     const [face, name] = SIGNS[sign];
     this.felt.bubble(seat, `${face} ${name}`, spotted ? 'spotted' : 'secret', 5000);
@@ -108,6 +133,7 @@ export class TableScreen {
       b(icon('chat'), 'Chat', () => this.toggleChat(), this.unread ? h('i', {}, this.unread) : null),
       b(icon(isMuted() ? 'mute' : 'sound'), isMuted() ? 'Riaccendi i suoni' : 'Togli i suoni', () => { toggleMute(); this.drawTools(); }),
       radio(),
+      aspetto(),
       b(icon('exit'), t.me < 0 ? 'Smetti di guardare' : 'Alzati dal tavolo', () => this.exit()));
   }
   async exit() {
@@ -177,11 +203,11 @@ export class TableScreen {
     const { t } = this, owner = t.owner === this.state.me.id, free = t.seats.filter(s => !s).length;
     const seat = i => {
       const s = t.seats[i];
-      return h('li.seat', { class: s ? '' : 'empty' }, s ? avatar(s.avatar, 52, s.online ? '' : 'off') : h('span.avatar.hole', {}, '?'),
+      return h('li.seat', { class: s ? '' : 'empty' }, s ? volto(s, 52, s.online ? '' : 'off') : h('span.avatar.hole', {}, '?'),
         h('b', {}, s ? s.name : 'Posto libero'),
-        s?.pid === this.state.me.id ? h('small', {}, 'sei tu') : null,
+        s?.pid === this.state.me.id ? h('small', {}, 'sei tu') : s?.bot ? h('small', {}, VOLTI[s.name]?.tipo) : null,
         !s && t.me >= 0 ? h('button.link', { type: 'button', onclick: () => ask('sit', { seat: i }).catch(oops) }, 'Siediti qui') : null,
-        owner && s?.pid !== this.state.me.id ? h('button.link', { type: 'button', onclick: () => ask('seat', { seat: i }).catch(oops) }, s ? (s.bot ? 'Togli il bot' : 'Fallo alzare') : 'Metti un bot') : null);
+        owner && s?.pid !== this.state.me.id ? h('button.link', { type: 'button', onclick: () => (s ? ask('seat', { seat: i }).catch(oops) : this.scegliBot(i)) }, s ? (s.bot ? 'Togli il bot' : 'Fallo alzare') : 'Metti un bot') : null);
     };
     const seats = t.n === 4 ? h('div.teams', {}, [0, 1].map(k => h('div', {}, h('h3', {}, k ? 'Seconda coppia' : 'Prima coppia'), h('ul.seats', {}, seat(k), seat(k + 2))))) : h('ul.seats', {}, t.seats.map((_, i) => seat(i)));
     const others = this.state.lobby.players.filter(p => p.id !== this.state.me.id && !t.seats.some(s => s?.pid === p.id)).sort((a, b) => b.online - a.online).slice(0, 12);
@@ -259,7 +285,7 @@ export class Replay {
     this.range = h('input', { type: 'range', min: 0, max: 0, value: 0, 'aria-label': 'Momento della smazzata', oninput: () => { this.pause(); this.show(Number(this.range.value)); } });
     this.playBtn = h('button.primary', { type: 'button', onclick: () => (this.timer ? this.pause() : this.start()) }, 'Avvia');
     this.rounds = h('div.chips');
-    this.root = h('section.table.playing.replay', {}, h('header.bar', {}, h('button.back', { type: 'button', onclick: () => go('storico') }, '‹ Storico'), h('div.tname', {}, h('b', {}, 'Moviola'), this.label), this.rounds, h('div.tools', {}, radio())),
+    this.root = h('section.table.playing.replay', {}, h('header.bar', {}, h('button.back', { type: 'button', onclick: () => go('storico') }, '‹ Storico'), h('div.tname', {}, h('b', {}, 'Moviola'), this.label), this.rounds, h('div.tools', {}, radio(), aspetto())),
       this.stage,
       h('footer.controls', {}, h('button.ghost', { type: 'button', 'aria-label': 'Indietro', onclick: () => { this.pause(); this.show(this.i - 1); } }, '‹'), this.playBtn, h('button.ghost', { type: 'button', 'aria-label': 'Avanti', onclick: () => { this.pause(); this.show(this.i + 1); } }, '›'), this.range));
     this.load();

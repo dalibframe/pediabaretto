@@ -209,7 +209,7 @@ function glance(hand, called) {
   return v - 10.5;
 }
 
-export function choose(s, level = 2) {
+export function choose(s, level = 2, indole = 0) { // chi ama il rischio chiama con meno, il prudente aspetta la mano buona
   const L = LEVELS[level] ?? LEVELS[2], seat = s.turn, hand = s.hands[seat], moves = legal(s);
   if (moves.length === 1) return moves[0];
   const rate = cards => (L.bids ? worth(s, seat, cards, L) : cards.map(c => glance(hand, c) + Math.random()));
@@ -222,7 +222,7 @@ export function choose(s, level = 2) {
     const next = moves.filter(m => m.chiama).slice(0, 2).map(m => m.chiama);
     const cards = next.flatMap(r => [0, 1, 2, 3].map(su => card(su, r)).sort((a, b) => glance(hand, b) - glance(hand, a)).slice(0, 2));
     const v = cards.length ? rate(cards) : [], top = Math.max(...v);
-    return top > L.soglia || forced(s) ? { chiama: rank(cards[v.indexOf(top)]) } : { passo: true };
+    return top > L.soglia - indole * 0.4 || forced(s) ? { chiama: rank(cards[v.indexOf(top)]) } : { passo: true };
   }
   const own = { ...s, socio: hand.includes(s.called) ? seat : s.mate };
   if (!L.worlds) return Math.random() < 0.2 ? moves[rand(moves.length)] : { card: instinct(own, seat) };

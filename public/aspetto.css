@@ -1,0 +1,71 @@
+/* Mazzo, panno e scacchiera scelti in aspetto.js. Con le scelte di partenza <html> non ha attributi e queste
+   regole non toccano niente. Le variabili valgono anche per le anteprime, che portano lo stesso attributo.
+   :where() lascia la precedenza agli stati (turno, scacco, consiglio) dei fogli di stile principali. */
+[data-panno=verde] { --p-fondo: radial-gradient(ellipse at 50% 42%, #1f7354, #155a41 75%); --p-bordo: #5a3a1e; --p-filo: #38220f; --p-targa: 6 38 28; --p-velo: .72; }
+[data-panno=notte] { --p-fondo: radial-gradient(ellipse at 50% 42%, #0000, rgb(4 10 30 / .5) 85%), var(--trama) 50% 50% / 64px, #223a6e; --p-bordo: #3d2816; --p-filo: #c79a45; --p-targa: 9 18 44; --p-velo: .8; --p-buio: #0e1733; --p-buio-2: #263663; }
+[data-panno=bordeaux] { --p-fondo: radial-gradient(ellipse at 50% 42%, #0000, rgb(40 0 10 / .5) 85%), var(--trama) 50% 50% / 90px, #7d2036; --p-bordo: #40240f; --p-filo: #c79a45; --p-targa: 44 8 18; --p-velo: .8; --p-buio: #2e0b15; --p-buio-2: #60202f; }
+[data-panno=tavolaccio] { --p-fondo: radial-gradient(ellipse at 50% 42%, #0000 30%, rgb(35 15 0 / .5) 100%), var(--trama) 50% 0 / 720px, #8a5a33; --p-bordo: #4b2b13; --p-filo: #2b1607; --p-targa: 38 20 8; --p-velo: .86; --p-buio: #2a180b; --p-buio-2: #573519; }
+[data-panno=tovaglia] { --p-fondo: radial-gradient(ellipse at 50% 42%, #0000 35%, rgb(60 10 5 / .38) 100%), linear-gradient(90deg, rgb(176 40 34 / .62) 50%, #0000 0) 50% 0 / 56px 56px, linear-gradient(rgb(176 40 34 / .62) 50%, #0000 0) 50% 0 / 56px 56px, #f0dfca; --p-bordo: #f0dfca; --p-filo: #a83028; --p-targa: 52 14 10; --p-velo: .9; --p-buio: #3a120e; --p-buio-2: #6e2a22; }
+[data-panno=marmo] { --p-fondo: radial-gradient(ellipse at 50% 42%, #0000 40%, rgb(20 32 36 / .4) 100%), var(--trama) 50% 50% / cover, #96a3a4; --p-bordo: #8c6a35; --p-filo: #4e3a1a; --p-targa: 27 36 39; --p-velo: .88; --p-buio: #1d2629; --p-buio-2: #3f4e53; }
+[data-panno=formica] { --p-fondo: radial-gradient(ellipse at 50% 42%, #0000 40%, rgb(8 50 52 / .42) 100%), var(--trama) 50% 50% / 160px, #64a9a3; --p-bordo: #c3cbce; --p-filo: #6d797e; --p-targa: 12 48 50; --p-velo: .9; --p-buio: #0f3638; --p-buio-2: #25605f; }
+
+:where(html[data-panno]) .felt { background: var(--p-fondo); box-shadow: inset 0 0 0 8px var(--p-bordo), inset 0 0 0 10px var(--p-filo), inset 0 6px 40px rgb(0 0 0 / .35); }
+:where(html[data-panno]) .table { --bottle-2: var(--p-buio); --bottle-3: var(--p-buio-2); }
+:where(html[data-panno]) :is(.bar .muted, .tname small, .chi small) { color: #dcdfd8; }
+:where(html[data-panno]) .plate:not(.turn) small { color: #dcdfd8; }
+:where(html[data-panno]) :is(.plate, .targa, .called) { background: rgb(var(--p-targa) / var(--p-velo)); }
+:where(html[data-panno]) .info span { background: rgb(var(--p-targa) / var(--p-velo)); }
+:where(html[data-panno]) .actions .chip { background: rgb(var(--p-targa) / .92); }
+:where(html[data-panno]) .asta { background: rgb(var(--p-targa) / .92); }
+:where(html[data-panno]) .over { background: rgb(var(--p-targa) / .55); }
+:where(html[data-panno]) .yours { background: rgb(var(--p-targa) / .92); padding: 9px 13px; border-radius: 10px; text-shadow: none; }
+:where(html[data-panno]) .shout { -webkit-text-stroke: 5px rgb(var(--p-targa)); paint-order: stroke fill; }
+
+[data-scacchiera=legno] { --s-cornice: linear-gradient(160deg, #6d4424, #4a2c14); --s-orlo: #2c190a; --s-chiara: #f0dcb4; --s-nera: #b5764a; --s-su-chiara: #a5683c; --s-su-nera: #f3dfb8; --s-ultima-chiara: #f0cd6c; --s-ultima-nera: #cf963a; --s-punto: rgb(20 70 50 / .62); --s-mira: #7fae77; --s-vene: linear-gradient(#0000, #0000); }
+[data-scacchiera=torneo] { --s-cornice: linear-gradient(160deg, #4b3323, #2e1d12); --s-orlo: #1d110a; --s-chiara: #f3ecd6; --s-nera: #4f7f5b; --s-su-chiara: #3a6646; --s-su-nera: #f8f3e2; --s-ultima-chiara: #f5df83; --s-ultima-nera: #b9ae3c; --s-punto: rgb(18 40 26 / .66); --s-mira: #86bcd6; --s-vene: linear-gradient(#0000, #0000); }
+[data-scacchiera=ardesia] { --s-cornice: linear-gradient(160deg, #37434e, #1f2830); --s-orlo: #11171c; --s-chiara: #dfe5e8; --s-nera: #587089; --s-su-chiara: #405a73; --s-su-nera: #f4f8fa; --s-ultima-chiara: #f1dd8d; --s-ultima-nera: #bfa24a; --s-punto: rgb(14 32 48 / .68); --s-mira: #82b98c; --s-vene: linear-gradient(#0000, #0000); }
+[data-scacchiera=marmo] { --s-cornice: linear-gradient(160deg, #2f5146, #1a332b); --s-orlo: #c39a4b; --s-chiara: #f1efe9; --s-nera: #7b8f88; --s-su-chiara: #4f665e; --s-su-nera: #14221d; --s-ultima-chiara: #f3dc8c; --s-ultima-nera: #c8a745; --s-punto: rgb(16 50 40 / .66); --s-mira: #8fc09a; --s-vene: var(--vene); }
+
+:where([data-scacchiera]) .legno { background: var(--s-cornice); box-shadow: inset 0 0 0 1px rgb(255 240 210 / .18), 0 3px 0 var(--s-orlo), 0 14px 30px rgb(0 0 0 / .4); }
+:where([data-scacchiera]) .campo { box-shadow: 0 0 0 1.5px var(--s-orlo); }
+:where([data-scacchiera]) .casa.chiara { background: var(--s-vene) var(--s-chiara); color: var(--s-su-chiara); }
+:where([data-scacchiera]) .casa.nera { background: var(--s-vene) var(--s-nera); color: var(--s-su-nera); }
+:where([data-scacchiera]) .casa.ultima.chiara { background-color: var(--s-ultima-chiara); }
+:where([data-scacchiera]) .casa.ultima.nera { background-color: var(--s-ultima-nera); color: #33270a; }
+:where([data-scacchiera]) .casa.scacco { background: radial-gradient(circle, #ff5a41 20%, #d23a28 55%, #a92a1b); color: #fff; }
+:where([data-scacchiera]) .casa.meta:not(.mangia)::before { background: radial-gradient(circle, var(--s-punto) 0 17%, #0000 18.5%); }
+:where([data-scacchiera]) .casa.meta.mira:not(.mangia) { background-color: var(--s-mira); }
+/* Un filo chiaro accanto al rosso: su verde e blu il solo rosso si vede poco, e chi non distingue i colori non lo vede. */
+:where([data-scacchiera]) .casa.scelta { box-shadow: inset 0 0 0 calc(var(--lato) / 170) var(--red), inset 0 0 0 calc(var(--lato) / 170 + 1.5px) #fff6df; }
+:where([data-scacchiera]) .casa.mangia::before { box-shadow: 0 0 0 1px #fff6dfcc, inset 0 0 0 1px #fff6dfcc; }
+@media (hover: hover) { :where([data-scacchiera]) .casa.meta:not(.mangia):hover { background-color: var(--s-mira); } }
+/* Marmo: ogni casa è un pezzo diverso della stessa lastra. */
+:where([data-scacchiera=marmo]) .casa:is(.chiara, .nera) { background-size: 240px; }
+:where([data-scacchiera=marmo]) .casa:not(.scacco):nth-child(3n + 1) { background-position: 30% 70%; } :where([data-scacchiera=marmo]) .casa:not(.scacco):nth-child(5n + 2) { background-position: 80% 20%; }
+:where([data-scacchiera=marmo]) .casa:not(.scacco):nth-child(7n + 3) { background-position: 60% 95%; } :where([data-scacchiera=marmo]) .casa:not(.scacco):nth-child(4n) { background-position: 10% 35%; }
+
+/* ---------- il riquadro ---------- */
+dialog.aspetto { max-width: min(780px, calc(100vw - 24px)); }
+.a-gruppi { display: grid; gap: 22px; }
+.a-gruppo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 12px; align-items: start; } .a-gruppo legend { font: 400 19px/1.2 var(--display); margin-bottom: 9px; }
+.a-voce { position: relative; display: grid; gap: 1px; align-content: start; cursor: pointer; line-height: 1.3; } .a-voce input { position: absolute; opacity: 0; }
+.a-voce b { margin-top: 7px; } .a-voce small { color: var(--ink-2); font-size: 13px; }
+.a-mostra { position: relative; height: 118px; border-radius: 12px; overflow: hidden; background: var(--p-fondo, radial-gradient(ellipse at 50% 42%, #1f7354, #155a41 75%)); outline: 1.5px solid var(--line); outline-offset: -1.5px; }
+.a-voce:hover .a-mostra { outline-color: var(--ink-2); } .a-voce input:checked + .a-mostra { outline: 4px solid var(--red); outline-offset: 0; } .a-voce input:focus-visible + .a-mostra { outline: 4px solid var(--gold); outline-offset: 2px; }
+.a-voce input:checked + .a-mostra::after { content: '✓'; position: absolute; right: 6px; top: 6px; width: 24px; height: 24px; border-radius: 50%; background: var(--red); color: #fff; font: 700 14px/24px 'DM Sans', sans-serif; text-align: center; }
+.a-carte { position: absolute; inset: 14px 0 auto; display: flex; justify-content: center; } .a-carte img { width: 62px; border-radius: 5px; box-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 4px 9px rgb(0 0 0 / .22); margin-left: -33px; flex: none; } .a-carte img:first-child { margin-left: 0; }
+.a-panno { box-shadow: inset 0 0 0 5px var(--p-bordo), inset 0 0 0 6.5px var(--p-filo); } .a-panno .a-carte { inset: 40px 0 auto; } .a-panno .a-carte img { width: 46px; margin-left: 5px; }
+.a-targa { position: absolute; left: 50%; top: 12px; translate: -50%; background: rgb(var(--p-targa) / var(--p-velo)); color: var(--cream); font-size: 11.5px; font-weight: 700; line-height: 1; padding: 5px 11px; border-radius: 12px; white-space: nowrap; }
+.a-scacchi .legno { position: absolute; left: 10px; bottom: 9px; padding: 0 0 7px 7px; border-radius: 0 0 0 8px; } .a-scacchi .campo { --lato: 256px; width: 192px; height: 128px; grid-template: repeat(4, 32px) / repeat(6, 32px); } .a-scacchi .casa { cursor: inherit; } .a-scacchi .casa img { position: absolute; inset: 4%; width: 92%; }
+.a-scacchi .casa::before, .a-scacchi .casa::after { font-size: 8px; }
+/* Le voci chiuse si vedono, ma spente. */
+.a-chiuso { cursor: default; } .a-chiuso .a-mostra { filter: saturate(.6) brightness(.86); } .a-chiuso .a-mostra > * { opacity: .6; } .a-chiuso:hover .a-mostra { outline-color: var(--line); }
+.a-chiuso .a-lucchetto { position: absolute; inset: 0; margin: auto; width: 42px; height: 42px; border-radius: 50%; background: var(--ink); display: grid; place-items: center; } .a-chiuso .a-mostra > .a-lucchetto { opacity: 1; }
+
+.drawer header .link { margin-left: auto; margin-right: 10px; }
+@media (max-width: 640px) {
+  :where(html[data-panno]) .felt { box-shadow: inset 0 0 0 4px var(--p-bordo), inset 0 0 0 5px var(--p-filo), inset 0 4px 30px rgb(0 0 0 / .3); }
+  :where(html[data-panno]) .yours { padding: 7px 10px; }
+  .table:not(:has(.board), .replay) .tools .a-bottone { display: none; } /* con le carte la barra è già piena: si apre dalla chat */
+  .a-gruppo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

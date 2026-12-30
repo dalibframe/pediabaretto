@@ -1,4 +1,5 @@
 // Il mazzo del baretto: 40 carte disegnate in SVG, sullo stile delle napoletane.
+// Gli altri mazzi stanno in mazzi.js e si scelgono da aspetto.js: qui c'è quello in uso.
 export const SUITS = ['denari', 'coppe', 'spade', 'bastoni'];
 export const suit = c => (c / 10) | 0;
 export const rank = c => (c % 10) + 1;
@@ -91,7 +92,7 @@ const FIGURE = {
     ${at(81, 58, s, 1.050)}`,
 };
 
-const svg = (inner, box = '0 0 100 164') => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">${inner}</svg>`)}`;
+export const svg = (inner, box = '0 0 100 164') => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">${inner}</svg>`)}`;
 
 function front(c) {
   const s = suit(c), r = rank(c);
@@ -108,10 +109,14 @@ const BACK = (() => {
 
 const cache = new Map();
 const memo = (k, f) => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k); };
-export const cardUrl = c => (c < 0 ? BACK : memo(c, () => front(c)));
-export const suitUrl = s => memo(`s${s}`, () => svg(PIP[s], '-19 -19 38 38'));
+// Un mazzo: nomi dei semi, dorso, fronte di ogni carta e segno di ogni seme, già come indirizzi di immagini.
+export const NAPOLETANE = { id: 'napoletane', semi: [...SUITS], dorso: BACK, fronte: front, segno: s => svg(PIP[s], '-19 -19 38 38') };
+let mazzo = NAPOLETANE;
+export function usaMazzo(m) { mazzo = m; SUITS.splice(0, 4, ...m.semi); } // i nomi cambiano per tutti quelli che usano SUITS
+export const cardUrl = (c, m = mazzo) => (c < 0 ? m.dorso : memo(`${m.id}${c}`, () => m.fronte(c)));
+export const suitUrl = (s, m = mazzo) => memo(`${m.id}s${s}`, () => m.segno(s));
 
-// I ritratti dei giocatori sono le dodici figure del mazzo.
+// I ritratti dei giocatori sono le dodici figure delle napoletane, con qualunque mazzo.
 export const AVATARS = 12;
 export const avatarUrl = i => memo(`a${i}`, () => {
   const s = i % 4, r = 8 + ((i / 4) | 0), bg = ['#f3d9a0', '#f2c4b4', '#bcd6de', '#cfe0b8'][s];

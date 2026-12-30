@@ -44,7 +44,10 @@ Cosa c'è:
 - **Bot** su tre livelli, per riempire i posti o sostituire chi se ne va o perde la linea.
 - **Come al bar**: i segni al compagno nella briscola a coppie, busso, striscio e volo a tressette, il pugno sul tavolo per chi dorme.
 - **Storico**: partite, testa a testa, classifica per gioco (contano solo le partite tra umani), medaglie e moviola a carte scoperte.
+- **Aspetto**: quattro mazzi (napoletane, piacentine, siciliane, toscane), sette panni e quattro scacchiere, dalla propria scheda o dal tavolo, anche a partita in corso. Alcuni si aprono vincendo una medaglia. È una scelta di ciascuno e resta nel suo browser.
 - **Radio**: migliaia di stazioni dall'elenco libero di [Radio Browser](https://www.radio-browser.info), cercate per nome o per genere, con le preferite e il volume ricordati nel browser. Chi ha aperto il tavolo può metterne una per tutti; ognuno decide se accenderla. È l'unica cosa che vuole internet: senza, il gioco resta uguale. Ci sono solo le stazioni in HTTPS che un browser suona da solo, quindi non quelle in HLS (tra le italiane, per esempio, Radio Deejay e RDS).
+- **Pomodori e fiori**: tocca la faccia di chi è al tavolo e tiragli un pomodoro, un uovo, una torta o una scarpa, oppure un caffè, un fiore, un bacio o un applauso. Lo vedono tutti e non resta salvato niente.
+- **Bot con un carattere**: otto personaggi, dal prudente (Nonna Pina) a chi rischia tutto (Don Ciccio). Hanno la loro faccia, commentano le giocate, rispondono ai lanci e si può scegliere chi far sedere.
 
 ## Metterlo online
 
@@ -187,6 +190,7 @@ Supabase non tiene acceso un processo, quindi la sala non può vivere in memoria
 | `src/tricks.js`, `src/scopa.js` | regole: briscola e tressette, scopa e scopone |
 | `src/chiamata.js`, `src/dama.js`, `src/scacchi.js` | regole e bot di briscola chiamata, dama e scacchi |
 | `src/bot.js` | i bot degli altri giochi di carte |
+| `src/caratteri.js` | carattere e battute dei bot, e che cosa si può lanciare |
 | `src/db.js` | archivio SQLite, per la LAN |
 | `src/elo.js`, `src/badges.js` | classifica e medaglie |
 | `supabase/migrations/` | tabelle e permessi, per la versione online |
@@ -197,7 +201,9 @@ Supabase non tiene acceso un processo, quindi la sala non può vivere in memoria
 | `public/qr.js` | codici QR, in SVG e per il terminale |
 | `public/pages.js`, `public/table.js` | le pagine; il tavolo e la moviola |
 | `public/radio.js` | la radio: elenco, audio, riquadro e radio del tavolo |
+| `public/lanci.js`, `public/facce.js` | gli oggetti lanciati e le facce dei bot |
 | `public/felt.js`, `public/cards.js` | il panno animato; il mazzo disegnato in SVG |
+| `public/aspetto.js`, `public/mazzi.js`, `public/panni.js` | la scelta di mazzo, panno e scacchiera; i mazzi regionali; le trame dei panni |
 | `public/board.js`, `public/pieces.js` | la scacchiera di dama e scacchi; i pezzi disegnati in SVG |
 
 ## Come funziona, pezzo per pezzo
@@ -249,6 +255,10 @@ Girano nel processo del server, che conosce tutte le carte, ma non le usano: `im
 | spietati | fino a 400 mani, entro circa 110 ms |
 
 Il calcolo blocca il processo per quel tempo, e online tiene in attesa gli altri comandi. Con pochi tavoli non si nota; con decine andrebbe ripensato.
+
+Ogni bot ha un'**indole** da -1 (prudente) a 1 (rischia), in `caratteri.js`. Alle carte sposta il voto di ogni mossa di una piccola parte della sua variabilità (`AZZARDO`), quindi conta solo tra mosse quasi equivalenti; nella chiamata alza o abbassa la soglia dell'asta; a scacchi e a dama cambia l'ordine di preferenza a parità di valore, o quasi. Quanto è forte lo decide sempre il livello scelto aprendo il tavolo.
+
+Battute e lanci sono eventi (`battuta`, `lancio`) mandati a chi è al tavolo in quel momento, con un ritardo `dopo` che il browser rispetta: così funzionano allo stesso modo online, dove il server non può aspettare.
 
 ### Chi cade e chi se ne va
 

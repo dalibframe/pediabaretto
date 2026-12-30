@@ -7,6 +7,7 @@ import { engine, legal } from './match.js';
 
 export const LEVELS = { 1: { worlds: 0, ms: 0 }, 2: { worlds: 8, ms: 40 }, 3: { worlds: 400, ms: 110 } };
 
+const AZZARDO = 0.12; // quanto pesa l'indole: di più si vedrebbe meglio, ma il bot giocherebbe peggio
 const rand = k => (Math.random() * k) | 0;
 
 function clone(s) {
@@ -105,9 +106,10 @@ function utility(s, team) {
   return s.g === 'briscola' ? d + 40 * Math.sign(d) : d;
 }
 
-export function choose(s, level = 2, signs = []) {
+// `indole` va da -1 (prudente) a 1 (rischia): a parità o quasi di resa media, sceglie le mosse più sicure o più azzardate.
+export function choose(s, level = 2, signs = [], indole = 0) {
   const E = engine(s.g);
-  if (E.choose) return E.choose(s, level); // chiamata, dama e scacchi hanno il loro bot
+  if (E.choose) return E.choose(s, level, indole); // chiamata, dama e scacchi hanno il loro bot
   const moves = legal(s), seat = s.turn;
   if (moves.length === 1) return moves[0];
   // Il compagno ha bussato: si gioca la più alta del seme.
@@ -116,17 +118,20 @@ export function choose(s, level = 2, signs = []) {
   }
   const { worlds, ms } = LEVELS[level] ?? LEVELS[2];
   if (!worlds) return Math.random() < 0.25 ? moves[rand(moves.length)] : instinct(s);
-  const score = moves.map(() => 0), team = teamOf(s.n, seat), end = performance.now() + ms;
-  for (let i = 0; i < worlds && (i < 4 || performance.now() < end); i++) {
+  const score = moves.map(() => 0), quadrati = moves.map(() => 0), team = teamOf(s.n, seat), end = performance.now() + ms;
+  let k = 0;
+  for (; k < worlds && (k < 4 || performance.now() < end); k++) {
     const w = imagine(s, seat, signs);
-    moves.forEach((m, k) => {
+    moves.forEach((m, i) => {
       const x = clone(w);
       E.play(x, m);
       finish(x);
-      score[k] += utility(x, team);
+      const u = utility(x, team);
+      score[i] += u; quadrati[i] += u * u;
     });
   }
-  return moves[score.indexOf(Math.max(...score))];
+  const voto = score.map((x, i) => x / k + indole * AZZARDO * Math.sqrt(Math.max(0, quadrati[i] / k - (x / k) ** 2)));
+  return moves[voto.indexOf(Math.max(...voto))];
 }
 
 // Quando apre, il bot parla al compagno come si fa al tavolo.

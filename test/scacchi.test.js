@@ -214,17 +214,18 @@ test('il bot vede matti e prese, resta nei limiti e gioca solo mosse valide', ()
       assert.deepEqual(choose(daFen('4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 30'), l), { ...mossa('e4d5'), take: [q('d5')] });
     }
   }
-  const conti = {};
-  choose(daFen('2rr3k/pp3pp1/1nnqbN1p/3pN3/2pP4/2P3Q1/PPB4P/R4RK1 w - - 0 1'), 3, conti); // Dg6: matto in tre
+  const conti = {}, fermo = performance.now;
+  performance.now = () => 0; // contano solo i nodi: così l'esito non dipende da quanto è carico il PC
+  try { choose(daFen('2rr3k/pp3pp1/1nnqbN1p/3pN3/2pP4/2P3Q1/PPB4P/R4RK1 w - - 0 1'), 3, 0, conti) /* Dg6: matto in tre */; } finally { performance.now = fermo; }
   assert.ok(conti.punti > 29000, `non vede il matto: ${JSON.stringify(conti)}`);
   for (const [l, nodi] of [[1, 1500], [2, 12000], [3, 120000]]) {
     const c = {};
-    while (!c.nodi) choose(daFen(KIWI), l, c);
+    while (!c.nodi) choose(daFen(KIWI), l, 0, c);
     assert.ok(c.nodi <= nodi, `livello ${l}: ${c.nodi} nodi`);
   }
-  const fermo = performance.now; // su Edge l'orologio può stare fermo: bastano i nodi
+  // Su Edge l'orologio può stare fermo: bastano i nodi.
   performance.now = () => 0;
-  try { const c = {}; assert.ok(clean(daFen(KIWI), choose(daFen(KIWI), 3, c))); assert.ok(c.nodi <= 120000); } finally { performance.now = fermo; }
+  try { const c = {}; assert.ok(clean(daFen(KIWI), choose(daFen(KIWI), 3, 0, c))); assert.ok(c.nodi <= 120000); } finally { performance.now = fermo; }
 });
 
 test('il bot varia le prime mosse', () => {

@@ -219,7 +219,7 @@ function prova(piano, l, m, fondo, alfa, beta, h1, h2, quiete, base) {
 }
 
 // Pensa alla posizione: { mossa, valore per chi muove, fondo raggiunto, nodi }.
-export function pensa(s, { ms, nodi: max, fondo }) {
+export function pensa(s, { ms, nodi: max, fondo }, indole = 0) {
   const l = lato(s), b = tavole[0];
   b.set(numeri(s.board));
   nodi = 0; tetto = max; scade = performance.now() + ms; ferma = false;
@@ -238,7 +238,10 @@ export function pensa(s, { ms, nodi: max, fondo }) {
     storia[i] = impronta(...impronte(prima, turno));
   }
   const mosse = genera(b, l);
-  for (let i = mosse.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [mosse[i], mosse[j]] = [mosse[j], mosse[i]]; } // a pari merito varia
+  for (let i = mosse.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [mosse[i], mosse[j]] = [mosse[j], mosse[i]]; } // a pari merito varia…
+  // …ma chi rischia prova prima ad avanzare le pedine, il prudente a tenerle indietro.
+  const avanza = m => (Math.abs(b[m.from]) === 1 ? l * ((m.from >> 3) - (m.to >> 3)) : 0);
+  if (indole) mosse.sort((x, y) => indole * (avanza(y) - avanza(x)));
   let migliore = mosse[0], valore = 0, visto = 0;
   for (let f = 1; f <= fondo && !ferma; f++) {
     let alfa = -Infinity, top = null;
@@ -255,12 +258,12 @@ export function pensa(s, { ms, nodi: max, fondo }) {
   return { mossa: migliore, valore, fondo: visto, nodi };
 }
 
-export function choose(s, livello = 2) {
+export function choose(s, livello = 2, indole = 0) {
   const mosse = legal(s);
   if (mosse.length === 1) return mosse[0];
   // Il più tranquillo guarda solo la risposta immediata, e ogni tanto si distrae.
   if (livello === 1 && Math.random() < 0.25) return mosse[(Math.random() * mosse.length) | 0];
-  return pensa(s, LIVELLI[livello] ?? LIVELLI[2]).mossa;
+  return pensa(s, LIVELLI[livello] ?? LIVELLI[2], indole).mossa;
 }
 
 // La patta si accetta se non si sta meglio, e mai nelle prime dieci mosse a testa.
