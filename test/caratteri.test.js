@@ -35,7 +35,7 @@ test('i colpi da commentare: scope, carichi presi, scacchi', () => {
 });
 
 test('il carattere non fa giocare mosse sbagliate, in nessun gioco', () => {
-  for (const [game, n] of [['briscola', 4], ['scopa', 3], ['tressette', 4], ['scopone', 4], ['chiamata', 5], ['dama', 2], ['scacchi', 2]]) for (const indole of [-1, 1]) {
+  for (const [game, n] of [['briscola', 4], ['scopa', 3], ['tressette', 4], ['scopone', 4], ['chiamata', 5], ['dama', 2], ['scacchi', 2], ['biliardo', 2]]) for (const indole of [-1, 1]) {
     const m = newMatch({ game, n, opts: { target: 1, accuse: true }, dealer: 0 });
     for (let k = 0; k < 60 && !m.over; k++) {
       if (m.hand.phase === 'over') startHand(m);

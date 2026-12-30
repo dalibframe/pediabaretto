@@ -4,6 +4,7 @@ import * as S from './scopa.js';
 import * as C from './chiamata.js';
 import * as D from './dama.js';
 import * as X from './scacchi.js';
+import * as B from './biliardo.js';
 import { shuffled, teamOf, teamCount, suit, rank } from './cards.js';
 
 export const GAMES = {
@@ -15,10 +16,11 @@ export const GAMES = {
   chiamata:  { name: 'Briscola chiamata', players: [5], targets: [3, 5, 10], target: 5 }, // il traguardo è il numero di smazzate
   dama:      { name: 'Dama',      players: [2],       targets: [1],          target: 1, board: true },
   scacchi:   { name: 'Scacchi',   players: [2],       targets: [1],          target: 1, board: true },
+  biliardo:  { name: 'Biliardo',  players: [2],       targets: [1, 2, 3],    target: 1, resa: true }, // qui una smazzata è una partita, e ci si può arrendere
 };
 const TRITTICO = ['briscola', 'scopa', 'tressette'];
 
-const ENGINES = { briscola: T, tressette: T, scopa: S, chiamata: C, dama: D, scacchi: X };
+const ENGINES = { briscola: T, tressette: T, scopa: S, chiamata: C, dama: D, scacchi: X, biliardo: B };
 export const engine = g => ENGINES[g];
 
 export function newMatch({ game, n, opts, dealer = 0 }) {
@@ -29,7 +31,8 @@ export function newMatch({ game, n, opts, dealer = 0 }) {
 
 export function startHand(m, deck = null) {
   const g = m.game === 'trittico' ? TRITTICO[m.handNo % 3] : m.game === 'scopone' ? 'scopa' : m.game;
-  if (!deck && !GAMES[m.game].board) do { deck = shuffled(); } while (g === 'scopa' && !m.opts.scopone && S.badDeck(deck, m.n));
+  if (!deck && engine(g).mescola) deck = engine(g).mescola();
+  else if (!deck && !GAMES[m.game].board) do { deck = shuffled(); } while (g === 'scopa' && !m.opts.scopone && S.badDeck(deck, m.n));
   if (m.handNo) m.dealer = (m.dealer + 1) % m.n;
   m.handNo++;
   m.hand = engine(g).create({ g, n: m.n, opts: m.opts, dealer: m.dealer, deck });
@@ -65,7 +68,7 @@ export function advance(m) {
   settle(m);
 }
 
-// Chiude una partita da scacchiera senza una mossa: resa, tempo scaduto, patta d'accordo (winner -1).
+// Chiude una partita da scacchiera o di biliardo senza una mossa: resa, tempo scaduto, patta d'accordo (winner -1).
 export function chiudi(m, winner, motivo) {
   engine(m.hand.g).close(m.hand, winner, motivo);
   settle(m);

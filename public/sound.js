@@ -28,6 +28,11 @@ const S = {
   take: () => { noise(0, 0.12, 1200, 0.4); noise(0.07, 0.1, 1700, 0.3); },
   legno: () => { noise(0, 0.05, 900, 0.9); tone(0, 190, 0.08, 0.3, 'sine'); },
   mangia: () => { noise(0, 0.05, 700, 0.9); tone(0, 150, 0.09, 0.3, 'sine'); noise(0.09, 0.05, 1100, 0.7); tone(0.09, 220, 0.07, 0.25, 'sine'); },
+  stecca: v => { noise(0, 0.045, 1500, 0.35 + v * 0.7); tone(0, 260, 0.06, 0.1 + v * 0.2, 'sine'); },
+  bilia: v => { noise(0, 0.03, 3100, 0.15 + v * 1.1); tone(0, 1650, 0.035, 0.03 + v * 0.13, 'sine'); },
+  sponda: v => { noise(0, 0.07, 330, 0.25 + v * 1.1); tone(0, 105, 0.09, 0.06 + v * 0.2, 'sine'); },
+  buca: v => { noise(0, 0.08, 300, 1); tone(0.02, 120, 0.12, 0.28, 'sine'); for (const t of [0.12, 0.2, 0.31]) noise(t, 0.04, 700, 0.3 + v * 0.2); },
+  fallo: () => { tone(0, 233, 0.22, 0.1); tone(0.16, 185, 0.35, 0.1); },
   lancio: () => { noise(0, 0.32, 520, 0.35); tone(0, 330, 0.28, 0.05, 'sine'); },
   splat: () => { noise(0, 0.16, 420, 1.5); noise(0.03, 0.22, 900, 0.7); tone(0, 130, 0.14, 0.3, 'sine'); },
   tonfo: () => { noise(0, 0.08, 260, 1.7); tone(0, 95, 0.16, 0.4, 'sine'); },
@@ -41,4 +46,4 @@ const S = {
   win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(i * 0.13, f, 0.45, 0.14)),
   lose: () => [392, 349, 294].forEach((f, i) => tone(i * 0.2, f, 0.5, 0.1)),
 };
-export const play = name => { if (!muted) try { abbassa(); S[name](); } catch { /* audio non disponibile */ } };
+export const play = (name, forte = 1) => { if (!muted) try { abbassa(); S[name](forte); } catch { /* audio non disponibile */ } };

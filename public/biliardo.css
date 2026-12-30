@@ -1,0 +1,59 @@
+/* Il biliardo. --tw e --th sono le misure del tavolo con il legno, --legno quanto è largo il bordo: le calcola biliardo.js. */
+.felt.biliardo { --tw: 600px; --th: 330px; --legno: 26px; display: grid; place-content: center; gap: 10px; box-shadow: none;
+  background: radial-gradient(ellipse at 50% 45%, rgb(255 214 140 / .16), #0000 62%), repeating-linear-gradient(90deg, rgb(0 0 0 / .2) 0 2px, #0000 2px 92px), linear-gradient(#3b291b, #2a1c12); }
+.felt.biliardo { grid-template: 'sopra sopra' auto 'tavolo comandi' auto 'sotto sotto' auto 'azioni azioni' minmax(42px, auto) / var(--tw) 56px; }
+.tavolo { grid-area: tavolo; position: relative; width: var(--tw); height: var(--th); touch-action: none; user-select: none; -webkit-user-select: none; border-radius: calc(var(--legno) * .6); filter: drop-shadow(0 12px 16px rgb(0 0 0 / .5)); }
+.tavolo.mia { cursor: crosshair; } .tavolo:focus-visible { outline-offset: 4px; }
+.tappeto { position: absolute; inset: calc(var(--legno) * .6); background: var(--p-fondo, radial-gradient(ellipse at 50% 42%, var(--felt), var(--felt-2) 75%)); }
+.sponde { position: absolute; inset: 0; background-size: 100% 100%; } .tavolo canvas { position: absolute; left: -70px; top: -70px; width: calc(100% + 140px); height: calc(100% + 140px); pointer-events: none; }
+.biliardo :is(.targa, .comandi, .actions) { z-index: 1; position: relative; }
+.buca { position: absolute; width: 44px; height: 44px; margin: -22px; border-radius: 50%; border: 3px dashed var(--gold); background: rgb(226 165 47 / .2); animation: buca 1s ease-in-out infinite alternate; } @keyframes buca { to { scale: 1.12; } }
+.buca.scelta { border-style: solid; background: rgb(226 165 47 / .6); animation: none; }
+
+/* La stecca da tirare e il punto in cui si colpisce la bianca. */
+.comandi { grid-area: comandi; display: flex; flex-direction: column; align-items: center; gap: 14px; min-height: 0; transition: opacity .2s; } .comandi.spenti { opacity: .4; }
+.leva { --q: 0; position: relative; flex: 1; min-height: 90px; width: 48px; border-radius: 14px; background: linear-gradient(#0000, rgb(195 59 43 / .55)), rgb(0 0 0 / .4); box-shadow: inset 0 0 0 1.5px rgb(255 235 200 / .2); touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; cursor: grab; }
+.leva:active { cursor: grabbing; } .spenti .leva { cursor: default; }
+.manico { position: absolute; left: 50%; top: calc(6px + var(--q) * 74%); width: 13px; height: 100%; margin-left: -6.5px; border-radius: 4px 4px 0 0; background: linear-gradient(var(--blue) 0 7px, var(--cream) 7px 20px, #d9ac78 20px 46%, var(--gold) 46% calc(46% + 5px), #4a2414 0); box-shadow: 2px 3px 5px rgb(0 0 0 / .4); }
+.quanto { position: absolute; inset: auto 0 7px; text-align: center; font: 700 14px/1 'DM Sans', sans-serif; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 1px 3px #000, 0 0 3px #000; pointer-events: none; }
+.lato { display: grid; justify-items: center; gap: 4px; } .lato small { font-size: 12px; color: #e8dcc2; }
+.giro { position: relative; width: 52px; height: 52px; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #fff, var(--cream) 45%, #cdbb93); box-shadow: 0 3px 7px rgb(0 0 0 / .45); touch-action: none; }
+.giro::before { content: ''; position: absolute; inset: 15%; border: 1px dashed rgb(42 29 20 / .35); border-radius: 50%; }
+.giro i { position: absolute; width: 13px; height: 13px; margin: -6.5px; border-radius: 50%; background: var(--red); } .giro:not(.dato) i { background: var(--ink-2); }
+
+/* Le bilie che mancano, nella targa. */
+.resta { grid-area: presi; display: flex; justify-content: flex-end; gap: 2px; min-width: 0; } .resta img { width: 21px; height: 21px; display: block; transition: opacity .3s; } .resta img.giu { opacity: .2; }
+.biliardo .targa { background: rgb(var(--p-targa, 6 38 28) / .88); } .biliardo .targa.turno { background: var(--gold); } .biliardo .tempo { min-width: 50px; }
+.biliardo .actions { grid-area: azioni; inset: auto; max-width: none; justify-self: center; justify-content: center; }
+.biliardo .actions .chip { background: rgb(var(--p-targa, 6 38 28) / .92); }
+
+/* Schermo largo: targhe, stecca e comandi in una colonna di fianco. */
+.biliardo.largo { grid-template: 'tavolo sopra' auto 'tavolo comandi' minmax(0, 1fr) 'tavolo azioni' auto 'tavolo sotto' auto / var(--tw) 206px; column-gap: 18px; padding-block: var(--orlo); }
+.biliardo.largo .targa { grid-template: 'faccia chi chi' auto 'presi presi tempo' 26px / auto minmax(0, 1fr) auto; padding: 9px; border-radius: 16px; gap: 6px 10px; } .biliardo.largo .resta { justify-content: flex-start; } .biliardo.largo .resta { gap: 1px; } .biliardo.largo .resta img { width: 19px; height: 19px; }
+.biliardo.largo .tempo { font-size: 17px; padding: 5px 7px; min-width: 40px; justify-self: end; }
+.biliardo.largo .comandi { flex-direction: row; justify-content: center; align-items: stretch; gap: 22px; } .biliardo.largo .lato { align-content: center; } .biliardo.largo .giro { width: 78px; height: 78px; } .biliardo.largo .leva { width: 58px; }
+.biliardo.largo .actions { justify-self: stretch; } .biliardo.largo .actions .chip { flex: 1 1 auto; text-align: center; } .biliardo.largo .yours { flex-basis: 100%; text-align: center; margin: 0; }
+.biliardo.largo .targa .bubble { max-width: 190px; } .biliardo.largo .targa.sopra .bubble { top: calc(100% + 9px); bottom: auto; left: 8px; right: auto; } .biliardo.largo .targa.sotto .bubble { top: auto; bottom: calc(100% + 9px); left: auto; right: 8px; }
+
+/* Telefono in piedi: le due targhe stanno affiancate sopra il tavolo. */
+.biliardo:not(.largo) { grid-template: 'targhe targhe' auto 'tavolo comandi' auto 'azioni azioni' minmax(40px, auto) / var(--tw) 56px; gap: 8px 10px; }
+.biliardo:not(.largo) .targa { grid-area: targhe; width: calc(50% - 4px); min-height: 60px; grid-template: 'faccia chi tempo' auto 'faccia presi presi' 17px / auto minmax(0, 1fr) auto; gap: 1px 8px; padding: 5px 8px 5px 6px; } .biliardo:not(.largo) .targa.sotto { justify-self: start; } .biliardo:not(.largo) .targa.sopra { justify-self: end; }
+.biliardo:not(.largo) .resta { justify-content: flex-start; } .biliardo:not(.largo) .resta img { width: 15px; height: 15px; } .biliardo:not(.largo) .tempo { font-size: 14px; padding: 4px 6px; min-width: 30px; }
+.biliardo:not(.largo) .targa .bubble { top: calc(100% + 6px); bottom: auto; left: 6px; right: auto; max-width: 100%; } .biliardo:not(.largo) .yours { display: none; }
+
+/* Telefono di traverso. */
+.biliardo.basso { gap: 6px; column-gap: 12px; } .biliardo.basso .targa { min-height: 0; padding: 4px 6px; gap: 1px 8px; grid-template-rows: auto 18px; } .biliardo.basso .avatar { zoom: .62; } .biliardo.basso .resta img { width: 17px; height: 17px; }
+.biliardo.basso .leva { min-height: 60px; } .biliardo.basso .giro { width: 52px; height: 52px; } .biliardo.basso .actions .chip { padding: 5px 7px; font-size: 12.5px; } .biliardo.basso .yours { display: none; } .biliardo.basso .lato small { display: none; }
+@media (max-height: 480px) and (min-width: 641px) { .table:has(.biliardo) .quick { display: none; } .table:has(.biliardo) .bar { min-height: 48px; padding-block: 3px; } }
+
+/* Nessuno gioca ancora: solo il tavolo. */
+.biliardo:has(> .targa:empty) :is(.comandi, .actions) { visibility: hidden; }
+
+/* Nove tessere: tre per tre, o a coppie con l'ultima che prende tutta la riga. */
+.games { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 1020px) { .games { grid-template-columns: repeat(2, 1fr); } .game:last-child:nth-child(odd) { grid-column: span 2; } }
+.game.biliardo .art { background: radial-gradient(circle at 100% 100%, #120c08 0 33px, #b98a3c 34px 39px, #0000 40px), linear-gradient(#5a3519 0 14px, #2c190a 14px 16px, #0000 16px), linear-gradient(90deg, #1f7354, #17614a); }
+.game .art img.bilia { width: 62px; margin-left: -31px; top: 52px; border-radius: 50%; box-shadow: 5px 8px 9px rgb(0 0 0 / .35); }
+.game .art img.bilia:first-child { transform: translateX(-56px); } .game .art img.bilia:nth-child(2):not(:last-child) { transform: translate(0, 8px); } .game .art img.bilia:last-child { transform: translateX(56px); }
+.game:hover .art img.bilia:first-child { transform: translate(-66px, 4px) rotate(-40deg); } .game:hover .art img.bilia:last-child { transform: translate(68px, 4px) rotate(40deg); }
+@media (max-width: 640px) { .game .art img.bilia { width: 46px; margin-left: -23px; top: 40px; } .game .art img.bilia:first-child { transform: translateX(-42px); } .game .art img.bilia:last-child { transform: translateX(42px); } }

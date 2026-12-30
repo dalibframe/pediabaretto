@@ -59,6 +59,11 @@ export const LANCI = { pomodoro: false, uovo: false, torta: false, scarpa: false
 // Il colpo appena visto sul tavolo, se merita un commento: chi l'ha fatto e chi l'ha subito.
 const CARICHI = { 1: 11, 3: 10 }, valore = c => CARICHI[(c % 10) + 1] ?? 0;
 export function colpo(h) {
+  if (h.g === 'biliardo') { // si parla a bilie ferme: un fallo, due bilie insieme, una serie lunga
+    if (h.phase !== 'play' || !h.last) return null;
+    const { seat, fallo, prese } = h.last;
+    return fallo ? { chi: 1 - seat, vittima: seat } : prese > 1 || h.fila > 2 ? { chi: seat, vittima: 1 - seat } : null;
+  }
   if (h.phase === 'collect') {
     if (h.g === 'scopa') return h.pending.scopa || h.pending.card === 6 || h.pending.take.includes(6) ? { chi: h.pending.seat, vittima: (h.pending.seat + h.n - 1) % h.n } : null;
     const persi = h.trick.filter(t => t.seat !== h.winner && valore(t.card));
