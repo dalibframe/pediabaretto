@@ -1,10 +1,13 @@
 // Il panno: ogni carta è un elemento che si sposta da un posto all'altro. A ogni stato si ricalcola
 // dove va ciascuna; le nuove partono dal mazzo o da chi le gioca, quelle prese volano da chi le vince.
-import { cardUrl, cardName, suit, SUITS } from './cards.js';
+import { cardUrl, cardName, suit, rank, SUITS } from './cards.js';
 import { h, avatar, suitIcon } from './ui.js';
 import { play as sound } from './sound.js';
 
 const CALLS = { busso: 'Busso!', striscio: 'Striscio', volo: 'Volo' };
+// Briscola chiamata: i valori dell'asta, dal più forte al più debole.
+const SCALA = [1, 3, 10, 9, 8, 7, 6, 5, 4, 2];
+export const VALORI = { 1: 'Asso', 2: 'Due', 3: 'Tre', 4: 'Quattro', 5: 'Cinque', 6: 'Sei', 7: 'Sette', 8: 'Fante', 9: 'Cavallo', 10: 'Re' };
 const lim = (x, a, b) => Math.max(a, Math.min(b, x));
 
 export class Felt {
@@ -16,16 +19,18 @@ export class Felt {
     this.layer = h('div.cards');
     this.plates = h('div.plates');
     this.info = h('div.info');
-    this.root = h('div.felt', {}, this.info, this.plates, this.layer);
+    this.asta = h('div.asta', { hidden: true });
+    this.root = h('div.felt', {}, this.info, this.plates, this.layer, this.asta);
     this.watch = new ResizeObserver(() => { if (this.t) this.render(this.t, true); });
     this.watch.observe(this.root);
   }
   destroy() { this.watch.disconnect(); }
+  clear() { this.t = null; this.layer.replaceChildren(); this.els.clear(); this.plates.replaceChildren(); this.info.replaceChildren(); this.asta.hidden = true; }
 
   // Il giro è antiorario: chi gioca dopo di me sta alla mia destra.
   side(seat) {
     const { n } = this.t, rel = (seat - Math.max(0, this.t.me) + n) % n;
-    return { 2: ['bottom', 'top'], 3: ['bottom', 'right', 'left'], 4: ['bottom', 'right', 'top', 'left'] }[n][rel];
+    return { 2: ['bottom', 'top'], 3: ['bottom', 'right', 'left'], 4: ['bottom', 'right', 'top', 'left'], 5: ['bottom', 'right', 'topright', 'topleft', 'left'] }[n][rel];
   }
 
   measure() {
@@ -34,12 +39,15 @@ export class Felt {
     return { W, H, narrow, cw, ch };
   }
 
+  // Altezza dei posti ai lati: in cinque sotto i due che stanno in alto.
+  get flank() { const { H, narrow } = this.g, open = this.t.hand?.open.some(Boolean); return this.t.n === 5 ? (narrow ? Math.max(H * 0.23, 160) + (open ? 16 : 0) : H * (open ? 0.3 : 0.45)) : H * (narrow ? 0.24 : 0.36); }
+
   // Punto dove stanno (o arrivano) le carte di un posto.
   spot(seat) {
-    const { W, H, narrow, ch } = this.g, side = this.side(seat);
+    const { W, H, narrow, ch } = this.g, side = this.side(seat), high = { top: 0.5, topright: narrow ? 0.74 : 0.68, topleft: narrow ? 0.26 : 0.32 }[side];
     if (side === 'bottom') return { x: W / 2, y: H - ch / 2 - 12 };
-    if (side === 'top') return { x: W / 2, y: narrow ? 92 : 122 };
-    const x = narrow ? 38 : 64, y = H * (narrow ? 0.24 : 0.36) + (narrow ? 66 : 96);
+    if (high) return { x: W * high, y: narrow ? 92 : 122 };
+    const x = narrow ? 38 : this.t.n === 5 ? 72 : 64, y = this.flank + (narrow ? 66 : 96);
     return { x: side === 'left' ? x : W - x, y };
   }
 
@@ -69,7 +77,8 @@ export class Felt {
       const p = this.spot(s), side = this.side(s), open = v.open[s], count = v.counts[s], mid = (count - 1) / 2;
       for (let i = 0; i < count; i++) {
         if (open) {
-          const k = narrow ? 0.52 : 0.55, vertical = side !== 'top', gap = vertical ? Math.min(ch * k * 0.36, (H * 0.38) / count) : Math.min(cw * k * 1.04, (W * 0.8) / count);
+          const k = narrow ? 0.52 : 0.55, vertical = !side.startsWith('top');
+          const gap = vertical ? Math.min(ch * k * 0.36, n === 5 ? ((narrow ? this.handTop : H) - p.y - ch * k * 0.5 - 20) / Math.max(1, count - 1) : (H * 0.38) / count) : Math.min(cw * k * 1.04, (W * (n === 5 ? (narrow ? 0.36 : 0.28) : 0.8)) / count);
           put(`c${open[i]}`, open[i], vertical ? p.x : p.x + (i - mid) * gap, vertical ? p.y + 10 + i * gap : p.y + 6, { k, z: 10 + i });
         } else {
           const gap = Math.min(narrow ? 11 : 16, (narrow ? 54 : 90) / count);
@@ -78,7 +87,7 @@ export class Felt {
       }
     }
 
-    const cx = W / 2 + (narrow && v.deck && v.g !== 'scopa' ? cw * 0.42 : 0), cy = H * (narrow ? (n > 2 ? 0.37 : 0.42) : 0.42);
+    const cx = W / 2 + (narrow && v.deck && v.g !== 'scopa' ? cw * 0.42 : 0), cy = H * (narrow ? (n > 2 ? 0.37 : 0.42) : n === 5 && v.open.some(Boolean) ? 0.48 : 0.42);
     this.center = { x: cx, y: cy };
 
     // Mazzo e briscola.
@@ -111,10 +120,11 @@ export class Felt {
       if (v.pending) put(`c${v.pending.card}`, v.pending.card, first.x + cw * 0.3, first.y + ch * 0.2, { k: Math.max(k, 0.9), z: 60, rot: 6, glow: true, from: v.pending.seat });
     } else {
       const d = n === 2 ? { bottom: [0.36, 0.12, 5], top: [-0.36, -0.12, -5] }
+        : n === 5 ? { bottom: [0, 0.44, 2], right: [narrow ? 0.66 : 1.2, 0.12, 6], topright: [narrow ? 0.38 : 0.52, -0.46, 3], topleft: [narrow ? -0.38 : -0.52, -0.46, -3], left: [narrow ? -0.66 : -1.2, 0.12, -6] }
         : { bottom: [0, 0.36, 2], right: [narrow ? 0.62 : 0.86, 0.02, 7], top: [0, -0.36, -3], left: [narrow ? -0.62 : -0.86, -0.02, -6] };
       v.trick.forEach((t, i) => {
         const [dx, dy, rot] = d[this.side(t.seat)];
-        put(`c${t.card}`, t.card, cx + dx * cw * 1.15, cy + dy * ch, { k: narrow ? 0.96 : 1, rot, z: 20 + i, from: t.seat, glow: v.phase === 'collect' && t.seat === v.winner });
+        put(`c${t.card}`, t.card, cx + dx * cw * 1.15, cy + dy * ch, { k: n === 5 ? (narrow ? 0.88 : 0.92) : narrow ? 0.96 : 1, rot, z: 20 + i, from: t.seat, glow: v.phase === 'collect' && t.seat === v.winner });
       });
       // A tressette in due la pescata si mostra all'avversario.
       for (const x of v.drawn) if (x.seat !== bottomSeat && !v.open[x.seat]) { const p = this.spot(x.seat); put(`c${x.card}`, x.card, p.x + cw * 1.15, p.y + 8, { k: 0.6, z: 30, rot: 5 }); }
@@ -152,7 +162,7 @@ export class Felt {
       el.classList.toggle('glow', !!it.glow);
       const playable = !!it.mine && myTurn && legal.has(it.card);
       el.classList.toggle('playable', playable);
-      el.classList.toggle('dim', !!it.mine && myTurn && !legal.has(it.card));
+      el.classList.toggle('dim', !!it.mine && myTurn && !v.legal.some(m => m.card == null) && !legal.has(it.card));
       el.classList.toggle('mine', !!it.mine);
       el.classList.toggle('picked', this.selected === it.card && !!it.mine);
       el.tabIndex = playable ? 0 : -1;
@@ -172,6 +182,7 @@ export class Felt {
     }
     this.drawPlates();
     this.drawInfo();
+    this.drawAsta();
   }
 
   taker(v, c) {
@@ -255,14 +266,18 @@ export class Felt {
         if (v.scope?.[team]) bits.push(v.scope[team] === 1 ? '1 scopa' : `${v.scope[team]} scope`);
       }
       const call = v?.call?.seat === seat ? CALLS[v.call.call] : null;
-      const el = h('div.plate', { class: `${side}${turn ? ' turn' : ''}${s.online || s.left ? '' : ' away'}` },
+      const mark = v?.caller === seat && v.called >= 0 ? (v.mate === seat ? 'Da solo' : 'Chiama') : v?.mate === seat ? 'Socio' : null;
+      const tag = mark && h('em.mark', { class: mark === 'Socio' ? 'socio' : null }, mark), flank = side === 'left' || side === 'right';
+      const said = v?.phase === 'asta' && v.bids.findLast(x => x.seat === seat);
+      const el = h('div.plate', { class: `${side}${turn ? ' turn' : ''}${said && !said.rank ? ' out' : ''}${s.online || s.left ? '' : ' away'}` },
         h(card ? 'button.face' : 'span.face', { type: card ? 'button' : null, title: card ? `Scheda di ${s.name}` : null, onclick: card ? () => this.onPlate(s.pid) : null }, avatar(s.avatar, this.g.narrow ? 38 : 48)),
-        h('div.who', {}, h('b', {}, s.name), h('small', {}, s.left ? 'gioca un bot' : !s.online ? 'scollegato' : bits.join(' · ') || (v?.dealer === seat ? 'mazziere' : s.bot ? 'bot' : 'in gioco'))),
+        h('div.who', {}, h('b', {}, s.name), h('small', {}, flank ? null : tag, s.left ? 'gioca un bot' : !s.online ? 'scollegato' : (said ? (said.rank ? `chiama ${VALORI[said.rank].toLowerCase()}` : 'passa') : '') || bits.join(' · ') || (v?.dealer === seat ? 'mazziere' : s.bot ? 'bot' : 'in gioco'))),
         turn && t.turnLeft != null ? h('i.time', { style: { '--from': t.turnMax ? t.turnLeft / t.turnMax : 1, 'animation-duration': `${t.turnLeft}ms` } }) : null,
+        flank ? tag : null,
         call || b ? h('div.bubble', { class: b?.cls }, b?.text ?? call) : null);
       if (side === 'bottom' && v?.open.some((o, i) => o && this.side(i) === 'left')) el.style.left = this.g.narrow ? '84px' : '136px';
       if (side === 'bottom') el.style.top = `${this.g.H - (this.g.H - (this.handTop ?? this.g.H - 150)) - (this.g.narrow ? 46 : 62)}px`;
-      if (side === 'left' || side === 'right') el.style.top = `${this.g.H * (this.g.narrow ? 0.24 : 0.36) - (this.g.narrow ? 42 : 52)}px`;
+      if (flank) el.style.top = `${this.flank - (this.g.narrow ? 42 : 52)}px`;
       return el;
     }).filter(Boolean));
   }
@@ -273,10 +288,44 @@ export class Felt {
     const kids = [];
     if (this.t.game === 'trittico') kids.push(h('span', {}, { briscola: 'Briscola', scopa: 'Scopa', tressette: 'Tressette' }[v.g]));
     if (v.g === 'briscola') kids.push(h('span', {}, suitIcon(v.trump, 22), `Briscola: ${SUITS[v.trump]}`));
+    if (v.called >= 0) { // la carta chiamata resta sempre in vista
+      const mia = this.t.me >= 0 && v.mate < 0 && v.hand.includes(v.called);
+      kids.push(h('div.called', {}, h('img', { src: cardUrl(v.called), alt: '' }), h('div', {}, h('b', {}, cardName(v.called)), h('small', {}, `Briscola: ${SUITS[v.trump]}`),
+        mia ? h('small.mia', {}, v.caller === this.t.me ? 'Giochi da solo' : 'Il socio sei tu') : null)));
+    }
     if (v.g === 'tressette' && v.trick.length) kids.push(h('span', {}, suitIcon(suit(v.trick[0].card), 22), `Si risponde a ${SUITS[suit(v.trick[0].card)]}`));
     if (v.deck) kids.push(h('span', {}, v.deck === 1 ? 'Ultima nel mazzo' : `${v.deck} nel mazzo`));
     this.info.replaceChildren(...kids);
-    this.info.style.top = this.g.narrow ? `${this.handTop - 52 - kids.length * 30}px` : '';
+    this.info.style.top = this.g.narrow ? `${this.handTop - 52 - (v.called >= 0 ? 60 : kids.length * 30)}px` : '';
+  }
+
+  // L'asta della chiamata: i valori ancora liberi, chi ha detto cosa, poi la scelta del seme.
+  drawAsta() {
+    const v = this.t.hand, on = v?.phase === 'asta' || v?.phase === 'seme';
+    this.asta.hidden = !on;
+    if (!on) return this.asta.replaceChildren();
+    this.asta.classList.toggle('low', this.g.W < 860);
+    this.asta.classList.toggle('slim', v.open.some(Boolean)); // alla moviola sta in mezzo alle carte scoperte
+    this.asta.style.setProperty('--sopra', `${this.g.H - this.handTop + 58}px`);
+    const { seats, me } = this.t, mine = v.turn === me && !!this.onPlay, who = seats[v.turn]?.name ?? '—', size = this.g.narrow ? 20 : 24;
+    const face = seat => h('span', { title: seats[seat]?.name }, avatar(seats[seat]?.avatar, size));
+    const last = v.caller >= 0 ? `${v.caller === me ? 'Hai chiamato' : `${seats[v.caller]?.name ?? '—'} chiama`} ${VALORI[v.rank].toLowerCase()}` : 'Nessuno ha ancora chiamato';
+    if (v.phase === 'seme') {
+      if (!mine) return this.asta.replaceChildren(h('b', {}, `${last}…`), h('small', {}, 'e adesso sceglie il seme'));
+      this.asta.replaceChildren(h('b', {}, `Il tuo ${VALORI[v.rank].toLowerCase()}: di che seme?`),
+        h('div.semi', {}, SUITS.map((name, su) => {
+          const c = su * 10 + v.rank - 1;
+          return h('button', { type: 'button', 'aria-label': cardName(c), onclick: () => this.go({ seme: su }) }, h('img', { src: cardUrl(c), alt: '' }), h('span', {}, name), v.hand.includes(c) ? h('small', {}, 'è tua') : null);
+        })),
+        h('small', {}, `Chi ha la carta è il tuo socio.${v.hand.some(c => rank(c) === v.rank) ? ' Se scegli una carta tua giochi da solo.' : ''}`));
+      return;
+    }
+    const free = new Set(v.legal.map(m => m.chiama)), pass = v.legal.some(m => m.passo);
+    this.asta.replaceChildren(h('b', {}, last),
+      h('div.scala', {}, SCALA.map(r => {
+        const by = v.bids.find(b => b.rank === r), gone = SCALA.indexOf(r) <= SCALA.indexOf(v.rank);
+        return h('button', { type: 'button', class: by ? (r === v.rank ? 'top' : 'said') : gone ? 'gone' : null, disabled: !mine || !free.has(r), 'aria-label': `${VALORI[r]}${by ? `, chiamato da ${seats[by.seat]?.name ?? '—'}` : ''}`, onclick: () => this.go({ chiama: r }) }, VALORI[r], by ? face(by.seat) : null);
+      }), mine && pass ? h('button.passo', { type: 'button', onclick: () => this.go({ passo: true }) }, 'Passo') : h('small.passo', {}, mine ? 'Tutti passano: devi chiamare' : `Tocca a ${who}`)));
   }
 
   // Suoni e annunci ricavati dal confronto con lo stato precedente.
@@ -292,6 +341,13 @@ export class Felt {
     if (fresh && y.accuse?.length) {
       for (const c of y.accuse) this.bubble(c.seat, c.type === 'napoletana' ? `Napoletana a ${SUITS[c.suit]}!` : `Buongioco: ${c.points} ${['', 'assi', 'due', 'tre'][c.rank]}!`, 'loud', 6000);
     }
+    if (!fresh && y.bids?.length > x.bids?.length) {
+      const { seat, rank: r } = y.bids.at(-1);
+      if (seat !== b.me) this.bubble(seat, r ? `${VALORI[r]}!` : 'Passo', '', 2200);
+      sound('card');
+    }
+    if (!fresh && y.called >= 0 && x.called < 0) { if (y.caller !== b.me) this.bubble(y.caller, `${cardName(y.called)}!`, 'loud', 4500); sound('take'); }
+    if (!fresh && y.mate >= 0 && x.mate < 0) { this.shout(y.mate === y.caller ? 'Da solo!' : 'Socio!'); sound('scopa'); }
     if (b.me >= 0 && y.turn === b.me && (fresh || x.turn !== b.me)) sound('turn');
   }
   shout(text) {

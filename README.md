@@ -1,6 +1,6 @@
 # PediaBaretto
 
-Briscola, scopa e tressette nel browser, anche dal telefono. Si gioca in due modi, con lo stesso codice:
+Carte, dama e scacchi nel browser, anche dal telefono. Si gioca in due modi, con lo stesso codice:
 
 - **in LAN**: uno ospita sul suo PC con Node, gli altri entrano dalla stessa rete. Non serve internet.
 - **online**: le pagine stanno su GitHub Pages, il resto su Supabase. Nessun PC da tenere acceso.
@@ -38,11 +38,13 @@ Se gli altri non riescono a entrare, quasi sempre è il firewall del PC che ospi
 
 Cosa c'è:
 
-- **Quattro giochi**: briscola e scopa in 2, 3 o 4; tressette in 2 o 4; e il Trittico, una smazzata per gioco, vince chi ne prende due.
+- **Sei giochi di carte**: briscola e scopa in 2, 3 o 4; tressette in 2 o 4; scopone scientifico in 4; briscola chiamata in 5, con l'asta e il socio segreto; e il Trittico, una smazzata per gioco, vince chi ne prende due.
+- **Dama italiana e scacchi**, con orologio facoltativo, patta d'accordo e resa.
 - **Tavoli**: pubblici o privati, con codice e QR, inviti anche a chi non è collegato, spettatori, tempo per mossa, varianti (accuse, napola, re bello, asso pigliatutto), rivincita.
 - **Bot** su tre livelli, per riempire i posti o sostituire chi se ne va o perde la linea.
 - **Come al bar**: i segni al compagno nella briscola a coppie, busso, striscio e volo a tressette, il pugno sul tavolo per chi dorme.
 - **Storico**: partite, testa a testa, classifica per gioco (contano solo le partite tra umani), medaglie e moviola a carte scoperte.
+- **Radio**: migliaia di stazioni dall'elenco libero di [Radio Browser](https://www.radio-browser.info), cercate per nome o per genere, con le preferite e il volume ricordati nel browser. Chi ha aperto il tavolo può metterne una per tutti; ognuno decide se accenderla. È l'unica cosa che vuole internet: senza, il gioco resta uguale. Ci sono solo le stazioni in HTTPS che un browser suona da solo, quindi non quelle in HLS (tra le italiane, per esempio, Radio Deejay e RDS).
 
 ## Metterlo online
 
@@ -123,7 +125,7 @@ flowchart LR
     WS["ws.js<br/>WebSocket"]
     SALA["baretto.js<br/>sala, tavoli, inviti, tempi"]
     MATCH["match.js<br/>partita e viste"]
-    REGOLE["tricks.js, scopa.js<br/>regole"]
+    REGOLE["un motore per gioco<br/>regole"]
     BOT["bot.js"]
     DB["db.js"]
     FILE[("data/circolo.db")]
@@ -143,7 +145,7 @@ flowchart LR
 
 Tre livelli, ognuno ignaro di quello sopra:
 
-1. **Regole** (`cards.js`, `tricks.js`, `scopa.js`): funzioni che lavorano sullo stato di una smazzata. Non sanno niente di rete, tempi o giocatori.
+1. **Regole** (`cards.js`, `tricks.js`, `scopa.js`, `chiamata.js`, `dama.js`, `scacchi.js`): funzioni che lavorano sullo stato di una smazzata. Non sanno niente di rete, tempi o giocatori.
 2. **Partita** (`match.js`): mette in fila le smazzate fino al traguardo e prepara quello che ciascuno può vedere.
 3. **Sala** (`baretto.js`): persone, tavoli, inviti, timer, bot, salvataggi.
 
@@ -182,8 +184,9 @@ Supabase non tiene acceso un processo, quindi la sala non può vivere in memoria
 | `src/ws.js` | WebSocket (RFC 6455), solo messaggi di testo |
 | `src/baretto.js` | la sala e tutti i comandi che il browser può mandare (oggetto `API`) |
 | `src/match.js` | punteggio, vista di ciascun giocatore, moviola |
-| `src/tricks.js`, `src/scopa.js` | regole: briscola e tressette, scopa |
-| `src/bot.js` | i bot |
+| `src/tricks.js`, `src/scopa.js` | regole: briscola e tressette, scopa e scopone |
+| `src/chiamata.js`, `src/dama.js`, `src/scacchi.js` | regole e bot di briscola chiamata, dama e scacchi |
+| `src/bot.js` | i bot degli altri giochi di carte |
 | `src/db.js` | archivio SQLite, per la LAN |
 | `src/elo.js`, `src/badges.js` | classifica e medaglie |
 | `supabase/migrations/` | tabelle e permessi, per la versione online |
@@ -193,7 +196,9 @@ Supabase non tiene acceso un processo, quindi la sala non può vivere in memoria
 | `public/net.js` | sceglie la connessione secondo `config.js`: `lan.js` o `online.js` |
 | `public/qr.js` | codici QR, in SVG e per il terminale |
 | `public/pages.js`, `public/table.js` | le pagine; il tavolo e la moviola |
+| `public/radio.js` | la radio: elenco, audio, riquadro e radio del tavolo |
 | `public/felt.js`, `public/cards.js` | il panno animato; il mazzo disegnato in SVG |
+| `public/board.js`, `public/pieces.js` | la scacchiera di dama e scacchi; i pezzi disegnati in SVG |
 
 ## Come funziona, pezzo per pezzo
 
@@ -276,6 +281,11 @@ In LAN il file si chiama `circolo.db`, e nel browser le chiavi iniziano con `cir
 
 **La versione LAN non va esposta su internet**: il traffico è in chiaro (HTTP), quindi il PIN non deve essere uno che usi altrove. Per giocare da fuori c'è la versione online.
 
+La radio, in tutti e due i modi:
+
+- il server riceve e distribuisce solo l'identificativo della stazione e un nome ripulito, mai un indirizzo: ogni browser lo chiede a Radio Browser per conto suo
+- chi trasmette vede l'indirizzo di rete di chi ascolta; Radio Browser vede le ricerche e le stazioni accese, non il nome del giocatore
+
 Online:
 
 - HTTPS ovunque, password di almeno 8 caratteri con lettere e numeri, tenute da Supabase Auth
@@ -313,7 +323,7 @@ I test coprono le regole, partite casuali fino in fondo per ogni gioco e formato
 
 **Aggiungere un gioco**
 
-1. Un motore in `src/` con le funzioni `create`, `legal`, `play`, `advance` e `result`. `scopa.js` è l'esempio più semplice.
+1. Un motore in `src/` con le funzioni `create`, `legal`, `play`, `advance` e `result`. `scopa.js` è l'esempio più semplice. Se esporta anche `view`, `clean` e `choose`, usa la sua vista, il suo controllo delle mosse e il suo bot: così fanno `chiamata.js`, `dama.js` e `scacchi.js`.
 2. Una voce in `GAMES` e la scelta del motore in `engine()`, in `match.js`; lì anche i campi da mostrare in `view()`.
 3. L'istinto e il valore di una mano per i bot, in `bot.js`.
 4. Nome e descrizione in `public/ui.js`, la disposizione delle carte in `public/felt.js`, le regole scritte in `public/pages.js`.

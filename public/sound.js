@@ -1,4 +1,6 @@
 // Suoni generati al volo, senza file audio.
+import { abbassa } from './radio.js';
+
 let ctx, muted = localStorage.getItem('circolo.muto') === '1';
 const audio = () => { ctx ??= new AudioContext(); if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return ctx; };
 addEventListener('pointerdown', () => audio(), { once: true });
@@ -24,6 +26,8 @@ function tone(at, freq, dur, vol = 0.12, type = 'triangle') {
 const S = {
   card: () => noise(0, 0.09, 1900, 0.5),
   take: () => { noise(0, 0.12, 1200, 0.4); noise(0.07, 0.1, 1700, 0.3); },
+  legno: () => { noise(0, 0.05, 900, 0.9); tone(0, 190, 0.08, 0.3, 'sine'); },
+  mangia: () => { noise(0, 0.05, 700, 0.9); tone(0, 150, 0.09, 0.3, 'sine'); noise(0.09, 0.05, 1100, 0.7); tone(0.09, 220, 0.07, 0.25, 'sine'); },
   turn: () => { tone(0, 587, 0.25); tone(0.1, 784, 0.35); },
   knock: () => { for (const t of [0, 0.16, 0.42]) { noise(t, 0.07, 240, 1.6); tone(t, 110, 0.09, 0.35, 'sine'); } },
   invite: () => [523, 659, 784].forEach((f, i) => tone(i * 0.09, f, 0.3)),
@@ -31,4 +35,4 @@ const S = {
   win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(i * 0.13, f, 0.45, 0.14)),
   lose: () => [392, 349, 294].forEach((f, i) => tone(i * 0.2, f, 0.5, 0.1)),
 };
-export const play = name => { if (!muted) try { S[name](); } catch { /* audio non disponibile */ } };
+export const play = name => { if (!muted) try { abbassa(); S[name](); } catch { /* audio non disponibile */ } };

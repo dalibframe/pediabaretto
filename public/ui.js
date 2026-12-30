@@ -22,6 +22,7 @@ export const suitIcon = (s, size = 18) => h('img', { src: suitUrl(s), width: siz
 // Icone a tratto, uguali su ogni sistema.
 const ICONS = {
   chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>', sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.500 9q2 3 0 6M19 6.500q4 5.500 0 11"/>', mute: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9.500l5 5M22 9.500l-5 5"/>',
+  radio: '<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M6 9l11-5M14.500 13H18M14.500 16.500H18"/><circle cx="8.500" cy="14.500" r="2.300"/>',
   last: '<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v5h5"/>', exit: '<path d="M13 4H5v16h8M10 12h11M17 8l4 4-4 4"/>',
 };
 export const icon = name => h('img', { width: 23, height: 23, alt: '', src: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fbf3df" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${ICONS[name]}</svg>`)}` });
@@ -80,5 +81,10 @@ export const GAMES = {
   scopa:     { name: 'Scopa',     players: [2, 3, 4], targets: [11, 16, 21], target: 11, unit: ['punto', 'punti'],       card: 6,  text: 'Settebello, primiera e tavola pulita' },
   tressette: { name: 'Tressette', players: [2, 4],    targets: [11, 21, 31], target: 21, unit: ['punto', 'punti'],       card: 22, text: 'Busso, striscio e volo' },
   trittico:  { name: 'Trittico',  players: [2, 4],    targets: [2],          target: 2,  unit: ['gioco', 'giochi'],      card: 19, text: 'Uno per gioco: chi ne vince due ha vinto' },
+  scopone:   { name: 'Scopone',   players: [4],       targets: [11, 16, 21], target: 11, unit: ['punto', 'punti'],       card: 9,  text: 'Scientifico: dieci carte e memoria' },
+  chiamata:  { name: 'Briscola chiamata', players: [5], targets: [3, 5, 10], target: 5,  unit: ['smazzata', 'smazzate'], card: 20, text: 'In cinque, con l’asta e il socio segreto' },
+  dama:      { name: 'Dama',      players: [2],       targets: [1],          target: 1,  board: true, pieces: ['D', 'p'], text: 'Italiana: mangiare è obbligatorio' },
+  scacchi:   { name: 'Scacchi',   players: [2],       targets: [1],          target: 1,  board: true, pieces: ['K', 'q'], text: 'Con l’orologio, o con calma' },
 };
-export const goal = (game, target) => `a ${target} ${GAMES[game].unit[target === 1 ? 0 : 1]}`;
+export const punti = scores => scores.map(x => (x === 0.5 ? '½' : `${x}`.replace('-', '−'))).join(scores.length > 4 ? ' · ' : ' a ');
+export const goal = (game, target) => (GAMES[game].board ? 'partita secca' : `${game === 'chiamata' ? 'in' : 'a'} ${target} ${GAMES[game].unit[target === 1 ? 0 : 1]}`);

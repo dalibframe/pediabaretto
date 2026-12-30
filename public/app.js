@@ -4,6 +4,7 @@ import { h, avatar, toast, oops, GAMES, goal } from './ui.js';
 import { Login, Lobby, History, Ranking, Profile, Rules } from './pages.js';
 import { TableScreen, Replay } from './table.js';
 import { play as sound } from './sound.js';
+import * as radio from './radio.js';
 
 const app = document.getElementById('app'), state = { me: null, lobby: { players: [], tables: [], urls: [] }, chat: [], badges: [], table: null };
 let screen = null, route = null;
@@ -17,8 +18,9 @@ const go = (to, force = false) => {
 function mount(s, bare = false) {
   screen?.destroy?.();
   screen = s;
+  radio.tavolo(state.table, state.me?.id);
   const nav = [['', 'Sala'], ['classifica', 'Classifica'], ['storico', 'Storico'], ['regole', 'Regole']], here = route?.split('/')[0];
-  app.replaceChildren(...(bare || !state.me ? [] : [h('header.awning', {}, h('a.logo', { href: '#/' }, 'PediaBaretto'), h('nav', {}, nav.map(([k, l]) => h('a', { href: `#/${k}`, 'aria-current': here === k ? 'page' : null }, l))),
+  app.replaceChildren(...(bare || !state.me ? [] : [h('header.awning', {}, h('a.logo', { href: '#/' }, 'PediaBaretto'), h('nav', {}, nav.map(([k, l]) => h('a', { href: `#/${k}`, 'aria-current': here === k ? 'page' : null }, l))), radio.bottone(),
     h('a.mechip', { href: `#/p/${state.me.id}`, title: 'La tua scheda' }, avatar(state.me.avatar, 32), h('b', {}, state.me.name)))]), s.root);
   document.title = 'PediaBaretto';
   if (!bare) scrollTo(0, 0);
@@ -86,12 +88,14 @@ on('chat', m => { state.chat = [...state.chat, m].slice(-60); if (screen instanc
 on('table', t => {
   const old = state.table;
   state.table = t;
+  radio.tavolo(t, state.me?.id);
   if (isTable()) return screen.update(t);
   if (t.status === 'play' && t.me >= 0 && t.hand.turn === t.me && old?.hand?.turn !== t.me) toast(h('span', {}, 'Tocca a te! ', h('a', { href: '#/tavolo' }, 'Torna al tavolo')));
 });
 on('closed', ({ id, reason }) => {
   if (state.table?.id !== id) return;
   state.table = null;
+  radio.tavolo(null);
   if (isTable()) { toast(reason); go(''); }
 });
 on('talk', m => { state.table?.chat.push(m); if (isTable()) screen.said(m); }); // anche se sono in un'altra pagina

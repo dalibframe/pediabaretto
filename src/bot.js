@@ -106,7 +106,9 @@ function utility(s, team) {
 }
 
 export function choose(s, level = 2, signs = []) {
-  const moves = legal(s), seat = s.turn, E = engine(s.g);
+  const E = engine(s.g);
+  if (E.choose) return E.choose(s, level); // chiamata, dama e scacchi hanno il loro bot
+  const moves = legal(s), seat = s.turn;
   if (moves.length === 1) return moves[0];
   // Il compagno ha bussato: si gioca la più alta del seme.
   if (s.g === 'tressette' && s.call?.call === 'busso' && s.call.seat === (seat + 2) % 4 && suit(moves[0].card) === suit(s.trick[0].card)) {

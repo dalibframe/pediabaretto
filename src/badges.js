@@ -18,6 +18,8 @@ export const BADGES = {
   rimonta:    { name: 'Rimonta',          text: 'Vinto dopo essere stati sotto di metà traguardo', test: c => c.won && c.target >= 11 && c.rounds.some(r => r.result && Math.max(...r.result.scores) - r.result.scores[c.team] >= c.target / 2) },
   gigante:    { name: 'Davide e Golia',   text: 'Battuto qualcuno con 100 punti di classifica in più', test: c => c.won && c.ranked && c.seats.some(s => s.team !== c.team && s.elo - c.seats[c.seat].elo >= 100) },
   spietati:   { name: 'Uomo contro macchina', text: 'Vinto contro soli bot spietati', test: c => c.won && c.seats.every(s => s.team === c.team || (s.bot && s.level === 3)) },
+  matto:      { name: 'Scacco matto',     text: 'Una partita a scacchi vinta dando matto', test: c => c.won && c.rounds.some(r => r.g === 'scacchi' && r.result?.motivo === 'Scacco matto') },
+  damone:     { name: 'Mangiatutto',      text: 'Una partita a dama vinta senza lasciare pezzi all’avversario', test: c => c.won && c.rounds.some(r => r.g === 'dama' && r.result?.motivo === 'Pezzi finiti') },
   habitue:    { name: 'Sedia riservata',  text: 'Cinquanta partite giocate', test: c => c.played >= 50 },
 };
 

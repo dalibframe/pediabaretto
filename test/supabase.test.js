@@ -109,7 +109,7 @@ test('supabase: invito, partita a due, segreto, storico, classifica, moviola, ri
   assert.deepEqual(await a.ask('ranking', { game: 'briscola' }), []);
   const p = await a.ask('profile', { pid: m.seats[m.winner].pid });
   assert.ok(p.badges.some(x => x['key'] === 'prima'));
-  assert.deepEqual([p.rivals[0].played, p.rivals[0].won, p.elo.scopa, p.streak], [1, 1, 1212, { won: true, count: 1 }]);
+  assert.deepEqual([p.rivals[0].played, p.rivals[0].won, p.elo.scopa, p.streak], [1, 1, 1212, { won: true, patta: false, count: 1 }]);
   const r = await b.ask('replay', { match: m.id, round: 0 });
   assert.equal(r.frames.at(-1).phase, 'over');
   await assert.rejects(b.ask('match', { match: 99 }), /non trovata/);
@@ -155,6 +155,21 @@ test('supabase: chi sparisce è sostituito da un bot, poi torna e ritrova il pos
   assert.equal(b.table.me, 1);
 });
 
+test('supabase: la radio del tavolo arriva agli altri e resta salvata', { skip }, async () => {
+  const s = await apri(1), a = await s.client('Ada'), b = await s.client('Bruno'), c = await s.client('Carla'), stazione = '960cf833-0601-11e8-ae97-52543be04c81';
+  const id = await a.ask('create', { game: 'scopa', n: 2, opts: {} });
+  await b.ask('join', { table: id });
+  await c.ask('watch', { table: id });
+  await assert.rejects(b.ask('radio', { stazione, nome: 'No' }), /chi ha aperto/);
+  await a.ask('radio', { stazione, nome: 'Radio\u0000 Prova', url: 'https://altrove.example' });
+  for (const x of [b, c]) { await x.posta(); assert.deepEqual(x.table.radio, { id: stazione, nome: 'Radio Prova' }); }
+  await assert.rejects(a.ask('radio', { stazione: stazione.replace('9', '8'), nome: 'Subito' }), /pazienza/); // il limite passa da un comando all'altro
+  assert.deepEqual((await s.pg.query('select dati from baretto.live')).rows[0].dati.radio, { id: stazione, nome: 'Radio Prova' });
+  await a.ask('radio', { stazione: null });
+  await b.posta();
+  assert.equal(b.table.radio, null);
+});
+
 test('supabase: un messaggio perso si recupera, i comandi insieme non si pestano', { skip }, async () => {
   const s = await apri(1), a = await s.client('Ada'), b = await s.client('Bruno');
   const id = await a.ask('create', { game: 'scopa', n: 2, opts: {} });
@@ -188,3 +203,62 @@ test('supabase: ognuno può ascoltare solo la sala e il proprio canale', { skip 
   for (const tab of ['players', 'live', 'stato']) await assert.rejects(s.pg.transaction(async t => { await t.exec('set local role authenticated'); await t.query(`select * from baretto.${tab}`); }), /permission denied/);
   await assert.rejects(s.pg.transaction(async t => { await t.exec('set local role authenticated'); await t.query("insert into realtime.messages (topic) values ('baretto:sala')"); }), /permission denied/);
 });
+
+for (const game of ['dama', 'scacchi']) {
+  test(`supabase: ${game}, partita intera, patta d'accordo, resa e tempo scaduto`, { skip }, async () => {
+    const s = await apri(), a = await s.client('Ada'), b = await s.client('Bruno');
+    const nuova = async clock => {
+      const id = await a.ask('create', { game, n: 2, opts: { clock }, invite: [b.id] });
+      await b.ask('join', { table: id });
+      await a.ask('start');
+      await a.posta(); await b.posta();
+      return a.table.hand.turn === a.table.me ? [a, b] : [b, a]; // chi muove, chi aspetta
+    };
+    const fine = async () => { await a.posta(); await b.posta(); assert.equal(a.table.status, 'done'); return a.table; };
+
+    await nuova(0);
+    await s.gioca([a, b]);
+    assert.ok((await fine()).result.motivo);
+
+    let [chi, altro] = await nuova(0);
+    await chi.ask('patta');
+    await altro.posta();
+    assert.equal(altro.table.hand.patta, chi.table.me);
+    await altro.ask('patta');
+    const t = await fine();
+    assert.deepEqual([t.winner, t.scores, t.result.motivo], [-1, [0.5, 0.5], 'Patta d’accordo']);
+    let p = await a.ask('profile', { pid: a.id });
+    assert.deepEqual([p.streak.patta, p.streak.count >= 1, p.rivals[0].played, p.rivals[0].pari >= 1], [true, true, 2, true]);
+
+    [chi, altro] = await nuova(0);
+    await altro.ask('resa');
+    assert.equal((await fine()).winner, chi.table.me);
+    const [m] = await a.ask('history');
+    assert.equal(m.forfeit, false);
+    assert.ok((await a.ask('replay', { match: m.id, round: 0 })).frames.length >= 1);
+
+    [chi, altro] = await nuova(5); // cinque minuti, qui accelerati a poco più di un secondo
+    assert.ok(chi.table.clock[chi.table.me] > 0 && chi.tra > 0);
+    await wait(chi.tra + 30);
+    await altro.ask('tick', { table: altro.table.id });
+    const u = await fine();
+    assert.deepEqual([u.winner, u.result.motivo], [altro.table.me, 'Tempo scaduto']);
+    assert.equal((await a.ask('ranking', { game })).length, 2);
+  });
+}
+
+for (const [game, n] of [['chiamata', 5], ['scopone', 4]]) {
+  test(`supabase: ${game}, due persone e i bot fino alla fine, moviola compresa`, { skip }, async () => {
+    const s = await apri(0.001), a = await s.client('Ada'), b = await s.client('Bruno');
+    const id = await a.ask('create', { game, n, opts: { target: game === 'chiamata' ? 3 : 11, level: 1 } });
+    await b.ask('join', { table: id });
+    await a.ask('start'); // i posti vuoti li prendono i bot
+    await s.gioca([a, b]);
+    const [m] = await b.ask('history');
+    assert.deepEqual([m.game, m.n, m.scores.length], [game, n, game === 'chiamata' ? 5 : 2]);
+    assert.ok(m.winner >= 0);
+    if (game === 'chiamata') assert.equal(m.scores.reduce((x, y) => x + y, 0), 0);
+    const r = await b.ask('replay', { match: m.id, round: 0 });
+    assert.ok(r.frames.length > 40 && r.result);
+  });
+}

@@ -42,7 +42,7 @@ class Memoria {
       if (!s.pid) return;
       const won = +(s.team === winner && !s.left), c = this.conti.get(s.pid);
       chi.push({ match_id: id, pid: s.pid, team: s.team, won, delta: s.delta });
-      c.ultimi.unshift(won);
+      c.ultimi.unshift(winner < 0 ? -1 : won);
       let g = c.games.find(x => x.game === game);
       if (!g) c.games.push(g = { game, played: 0, won: 0 });
       g.played++; g.won += won;
@@ -67,7 +67,7 @@ class Memoria {
   ranking() { return this.pronto; }
   match() { return this.pronto; }
 }
-const serie = u => { let k = 0; while (k < u.length && u[k] === u[0]) k++; return { won: !!u[0], count: k }; };
+const serie = u => { let k = 0; while (k < u.length && u[k] === u[0]) k++; return { won: u[0] === 1, patta: u[0] === -1, count: k }; };
 
 // ---------- la sala ----------
 class Sala extends Baretto {
@@ -168,7 +168,7 @@ function imbusta(sala, n) {
 async function conti(q, pids) {
   const ids = JSON.stringify(pids), di = 'in (select value::int from jsonb_array_elements_text($1::text::jsonb))';
   const games = await q(`select p.pid, m.game, count(*)::int as played, sum(p.won)::int as won from baretto.match_players p join baretto.matches m on m.id = p.match_id where p.pid ${di} group by p.pid, m.game`, [ids]);
-  const ultimi = await q(`select pid, won from (select pid, won, match_id, row_number() over (partition by pid order by match_id desc) as r from baretto.match_players where pid ${di}) x where r <= 100 order by match_id desc`, [ids]);
+  const ultimi = await q(`select pid, won from (select p.pid, case when m.winner < 0 then -1 else p.won end as won, p.match_id, row_number() over (partition by p.pid order by p.match_id desc) as r from baretto.match_players p join baretto.matches m on m.id = p.match_id where p.pid ${di}) x where r <= 100 order by match_id desc`, [ids]);
   const badges = await q(`select pid, key from baretto.badges where pid ${di}`, [ids]), ratings = await q(`select pid, game, elo from baretto.ratings where pid ${di}`, [ids]);
   const [{ id }] = await q('select coalesce(max(id), 0) + 1 as id from baretto.matches');
   return {
@@ -228,8 +228,8 @@ async function pronto(q, m) {
   if (!pid) return null;
   const [p] = await q('select id, name, avatar, created::float8 as created, seen::float8 as seen from baretto.players where id = $1', [pid]);
   if (!p) return null;
-  const insieme = (cond, order, limit) => q(`select o.pid as id, pl.name, pl.avatar, count(*)::int as played, sum(p.won)::int as won
-    from baretto.match_players p join baretto.match_players o on o.match_id = p.match_id and ${cond} join baretto.players pl on pl.id = o.pid
+  const insieme = (cond, order, limit) => q(`select o.pid as id, pl.name, pl.avatar, count(*)::int as played, sum(p.won)::int as won, count(*) filter (where m.winner < 0)::int as pari
+    from baretto.match_players p join baretto.matches m on m.id = p.match_id join baretto.match_players o on o.match_id = p.match_id and ${cond} join baretto.players pl on pl.id = o.pid
     where p.pid = $1 group by o.pid, pl.name, pl.avatar order by ${order} limit ${limit}`, [pid]);
   const c = await conti(q, [pid]), { games, ultimi } = c.conti.get(pid);
   return {

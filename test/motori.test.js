@@ -134,14 +134,14 @@ test('il bot immagina mondi coerenti e gioca sempre mosse valide', () => {
 
 test('il bot spietato batte quello tranquillo', { concurrency: true }, () => {
   let won = 0;
-  for (let k = 0; k < 14; k++) {
+  for (let k = 0; k < 30; k++) {
     const m = M.newMatch({ game: 'briscola', n: 2, opts: { target: 1 }, dealer: k % 2 });
     while (m.hand.phase !== 'over') {
       if (m.hand.phase === 'collect') M.advance(m);
-      else M.playMove(m, choose(m.hand, m.hand.turn === 0 ? 2 : 1));
+      else M.playMove(m, choose(m.hand, m.hand.turn === 0 ? 3 : 1));
     }
     const [a, b] = m.rounds[0].result.raw;
     won += a > b ? 1 : a === b ? 0.5 : 0;
   }
-  assert.ok(won >= 7, `vinte ${won} su 14`);
+  assert.ok(won >= 16, `vinte ${won} su 30`);
 });
