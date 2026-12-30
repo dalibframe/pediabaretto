@@ -35,8 +35,7 @@ create table baretto.live (id text primary key, dati jsonb not null, rt jsonb no
 
 -- Una riga sola. Chi la blocca ha il turno: i comandi passano uno alla volta. `n` li numera.
 create table baretto.stato (
-  id integer primary key check (id = 1), n bigint not null default 0, inviti jsonb not null default '[]',
-  errori integer not null default 0, errori_da bigint not null default 0
+  id integer primary key check (id = 1), n bigint not null default 0, inviti jsonb not null default '[]'
 );
 insert into baretto.stato (id) values (1);
 

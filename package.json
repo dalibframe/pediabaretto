@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
-    "supabase": "node supabase/prepara.js && npx supabase functions deploy baretto"
+    "supabase": "node supabase/prepara.js && npx supabase@3 functions deploy baretto"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.4"

@@ -13,12 +13,11 @@ export function Login(done) {
   const root = h('main.login');
   const draw = () => {
     const name = h('input', { type: 'text', maxLength: 16, required: true, autocomplete: 'username', value: localStorage.getItem('circolo.nome') ?? '' });
-    const pin = h('input', { type: 'password', ...(online ? { minLength: 8, maxLength: 72 } : { inputMode: 'numeric', pattern: '[0-9]{4,8}', minLength: 4, maxLength: 8 }), required: true, autocomplete: isNew ? 'new-password' : 'current-password' });
-    const codice = online && isNew ? h('input', { type: 'text', required: true, autocomplete: 'off' }) : null;
+    const pin = h('input', { type: 'password', ...(online ? { minLength: 8, maxLength: 72, ...(isNew && { pattern: '(?=.*\\p{L})(?=.*[0-9]).*', title: 'Almeno 8 caratteri, con lettere e numeri' }) } : { inputMode: 'numeric', pattern: '[0-9]{4,8}', minLength: 4, maxLength: 8 }), required: true, autocomplete: isNew ? 'new-password' : 'current-password' });
     const submit = async e => {
       e.preventDefault();
       try {
-        const r = await ask(isNew ? 'register' : 'login', { name: name.value, pin: pin.value, avatar: face, codice: codice?.value });
+        const r = await ask(isNew ? 'register' : 'login', { name: name.value, pin: pin.value, avatar: face });
         localStorage.setItem('circolo.nome', r.me.name);
         token.set(r.token);
         done(r);
@@ -30,8 +29,7 @@ export function Login(done) {
       h('form.panel', { onsubmit: submit },
         h('div.tabs', { role: 'tablist' }, [[true, 'Sono nuovo'], [false, 'Ho già un posto']].map(([v, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(v === isNew), onclick: () => { isNew = v; draw(); } }, l))),
         h('label.field', {}, 'Nome', name),
-        h('label.field', {}, online ? (isNew ? 'Scegli una password di almeno 8 caratteri' : 'Password') : isNew ? 'Scegli un PIN di almeno 4 cifre' : 'PIN', pin),
-        codice ? h('label.field', {}, 'Codice d’invito', codice) : null,
+        h('label.field', {}, online ? (isNew ? 'Scegli una password: almeno 8 caratteri, lettere e numeri' : 'Password') : isNew ? 'Scegli un PIN di almeno 4 cifre' : 'PIN', pin),
         isNew ? h('fieldset.faces', {}, h('legend', {}, 'Che faccia hai?'), Array.from({ length: AVATARS }, (_, i) => h('label', {}, h('input', { type: 'radio', name: 'face', checked: i === face, 'aria-label': `Figura ${i + 1}`, onchange: () => { face = i; } }), avatar(i, 46)))) : null,
         h('button.primary.big', {}, isNew ? 'Entra nel baretto' : 'Bentornato'),
         isNew ? null : h('small.muted', {}, online ? 'Password dimenticata? La può cambiare chi gestisce il baretto.' : 'PIN dimenticato? Lo può cambiare chi ospita il baretto.')));

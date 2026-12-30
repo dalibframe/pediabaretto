@@ -1,7 +1,7 @@
 project_id = "pediabaretto"
 
 [auth]
-# Ci si registra solo dalla funzione, con il codice d'invito.
+# Ci si registra solo dalla funzione, che controlla nome e password.
 enable_signup = false
 
 [functions.baretto]
