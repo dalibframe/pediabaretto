@@ -1,0 +1,12 @@
+{
+  "name": "pediabaretto",
+  "version": "1.0.0",
+  "description": "Briscola, scopa e tressette in LAN: uno ospita, gli altri entrano dal browser.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}
