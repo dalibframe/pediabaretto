@@ -1,7 +1,7 @@
 // Il panno: ogni carta è un elemento che si sposta da un posto all'altro. A ogni stato si ricalcola
 // dove va ciascuna; le nuove partono dal mazzo o da chi le gioca, quelle prese volano da chi le vince.
 import { cardUrl, cardName, suit, rank, SUITS } from './cards.js';
-import { h, avatar, suitIcon } from './ui.js';
+import { h, volto, suitIcon } from './ui.js';
 import { play as sound } from './sound.js';
 
 const CALLS = { busso: 'Busso!', striscio: 'Striscio', volo: 'Volo' };
@@ -23,8 +23,10 @@ export class Felt {
     this.root = h('div.felt', {}, this.info, this.plates, this.layer, this.asta);
     this.watch = new ResizeObserver(() => { if (this.t) this.render(this.t, true); });
     this.watch.observe(this.root);
+    this.riscrivi = () => { if (!this.t) return; this.drawInfo(); this.drawAsta(); if (this.selected != null) this.preview(this.selected); }; // con un altro mazzo cambiano i nomi dei semi
+    addEventListener('aspetto', this.riscrivi);
   }
-  destroy() { this.watch.disconnect(); }
+  destroy() { this.watch.disconnect(); removeEventListener('aspetto', this.riscrivi); }
   clear() { this.t = null; this.layer.replaceChildren(); this.els.clear(); this.plates.replaceChildren(); this.info.replaceChildren(); this.asta.hidden = true; }
 
   // Il giro è antiorario: chi gioca dopo di me sta alla mia destra.
@@ -255,12 +257,13 @@ export class Felt {
     this.drawPlates();
   }
 
+  volto(seat) { return this.plates.querySelector(`[data-posto="${seat}"] .face`); }
   drawPlates() {
     const { t } = this, v = t.hand;
     this.plates.replaceChildren(...t.seats.map((s, seat) => {
       if (!s) return null;
       const side = this.side(seat), team = t.n === 4 ? seat % 2 : seat, b = this.bubbles.get(seat), turn = !!v && v.turn === seat;
-      const bits = [], card = this.onPlate && s.pid && seat !== t.me; // la mia no: è troppo vicina alle carte
+      const bits = [], card = this.onPlate && !s.left && seat !== t.me; // la mia no: è troppo vicina alle carte
       if (v) {
         if (v.won[team]) bits.push(`${v.won[team]} carte`);
         if (v.scope?.[team]) bits.push(v.scope[team] === 1 ? '1 scopa' : `${v.scope[team]} scope`);
@@ -269,8 +272,8 @@ export class Felt {
       const mark = v?.caller === seat && v.called >= 0 ? (v.mate === seat ? 'Da solo' : 'Chiama') : v?.mate === seat ? 'Socio' : null;
       const tag = mark && h('em.mark', { class: mark === 'Socio' ? 'socio' : null }, mark), flank = side === 'left' || side === 'right';
       const said = v?.phase === 'asta' && v.bids.findLast(x => x.seat === seat);
-      const el = h('div.plate', { class: `${side}${turn ? ' turn' : ''}${said && !said.rank ? ' out' : ''}${s.online || s.left ? '' : ' away'}` },
-        h(card ? 'button.face' : 'span.face', { type: card ? 'button' : null, title: card ? `Scheda di ${s.name}` : null, onclick: card ? () => this.onPlate(s.pid) : null }, avatar(s.avatar, this.g.narrow ? 38 : 48)),
+      const el = h('div.plate', { 'data-posto': seat, class: `${side}${turn ? ' turn' : ''}${said && !said.rank ? ' out' : ''}${s.online || s.left ? '' : ' away'}` },
+        h(card ? 'button.face' : 'span.face', { type: card ? 'button' : null, title: card ? s.name : null, 'aria-label': card ? `${s.name}: scheda e lanci` : null, onclick: card ? () => this.onPlate(seat) : null }, volto(s, this.g.narrow ? 38 : 48)),
         h('div.who', {}, h('b', {}, s.name), h('small', {}, flank ? null : tag, s.left ? 'gioca un bot' : !s.online ? 'scollegato' : (said ? (said.rank ? `chiama ${VALORI[said.rank].toLowerCase()}` : 'passa') : '') || bits.join(' · ') || (v?.dealer === seat ? 'mazziere' : s.bot ? 'bot' : 'in gioco'))),
         turn && t.turnLeft != null ? h('i.time', { style: { '--from': t.turnMax ? t.turnLeft / t.turnMax : 1, 'animation-duration': `${t.turnLeft}ms` } }) : null,
         flank ? tag : null,
@@ -280,6 +283,12 @@ export class Felt {
       if (flank) el.style.top = `${this.flank - (this.g.narrow ? 42 : 52)}px`;
       return el;
     }).filter(Boolean));
+    // Un fumetto vicino al bordo rientra nel panno.
+    const lato = this.root.getBoundingClientRect();
+    for (const b of this.plates.querySelectorAll('.bubble')) {
+      const r = b.getBoundingClientRect(), c = r.left + r.width / 2, w = b.offsetWidth / 2 + 6, dx = Math.max(0, lato.left + w - c) - Math.max(0, c + w - lato.right);
+      if (dx) b.style.translate = `${dx}px 0`;
+    }
   }
 
   drawInfo() {
@@ -308,7 +317,7 @@ export class Felt {
     this.asta.classList.toggle('slim', v.open.some(Boolean)); // alla moviola sta in mezzo alle carte scoperte
     this.asta.style.setProperty('--sopra', `${this.g.H - this.handTop + 58}px`);
     const { seats, me } = this.t, mine = v.turn === me && !!this.onPlay, who = seats[v.turn]?.name ?? '—', size = this.g.narrow ? 20 : 24;
-    const face = seat => h('span', { title: seats[seat]?.name }, avatar(seats[seat]?.avatar, size));
+    const face = seat => h('span', { title: seats[seat]?.name }, volto(seats[seat], size));
     const last = v.caller >= 0 ? `${v.caller === me ? 'Hai chiamato' : `${seats[v.caller]?.name ?? '—'} chiama`} ${VALORI[v.rank].toLowerCase()}` : 'Nessuno ha ancora chiamato';
     if (v.phase === 'seme') {
       if (!mine) return this.asta.replaceChildren(h('b', {}, `${last}…`), h('small', {}, 'e adesso sceglie il seme'));

@@ -4,8 +4,9 @@ import { GAMES, engine, newMatch, startHand, playMove, chiudi, advance, view, re
 import { choose, callFor } from './bot.js';
 import { card, SUITS } from './cards.js';
 import { BADGES, award } from './badges.js';
+import { TIPI, LANCI, tipoDi, colpo } from './caratteri.js';
 
-const BOTS = ['Zio Peppe', 'Nonna Pina', 'Don Ciccio', 'La Marisa', 'Il Geometra', 'Il Ragioniere', 'Compare Turi', 'Suor Letizia'];
+const BOTS = TIPI.map(x => x.name);
 const TABLES = ['Tavolo del Nonno', 'Bar Sport', 'Sotto il Pergolato', 'Il Dopolavoro', 'La Bocciofila', 'Tavolo in Fondo', 'Da Gino', 'La Veranda', 'Il Retrobottega', 'Tavolo del Prete'];
 export const SIGNS = { asso: 1, tre: 3, re: 10, cavallo: 9, fante: 8, niente: 0 };
 
@@ -155,8 +156,8 @@ export class Baretto {
     this.lobby();
   }
 
-  bot(t) {
-    const used = t.seats.filter(s => s?.bot).map(s => s.name), name = pick(BOTS.filter(b => !used.includes(b)));
+  bot(t, chi) {
+    const used = t.seats.filter(s => s?.bot).map(s => s.name), free = BOTS.filter(b => !used.includes(b)), name = free.includes(chi) ? chi : pick(free);
     return { bot: true, name, avatar: BOTS.indexOf(name) % 12, level: t.opts.level };
   }
 
@@ -170,6 +171,7 @@ export class Baretto {
     for (const [id, i] of this.invites) if (i.table === t.id) this.cancelInvite(id);
     this.newHand(t);
     this.changed(t);
+    t.seats.map((s, i) => (s.bot ? i : -1)).filter(i => i >= 0 && randomInt(3)).slice(0, 2).forEach((i, k) => this.dice(t, i, 'ciao', { dopo: 900 + k * 4000 }));
   }
   newHand(t) {
     const rt = this.rt.get(t.id), m = t.match;
@@ -185,6 +187,25 @@ export class Baretto {
   post(t, msg) {
     t.chat = [...t.chat, msg].slice(-50);
     for (const pid of this.audience(t)) this.send(pid, { ev: 'talk', data: msg });
+  }
+
+  // ---------- battute e lanci ----------
+  // Durano un attimo: non restano in chat né nell'archivio, chi non c'è se li perde.
+  tutti(t, ev, data) { for (const pid of this.audience(t)) this.send(pid, { ev, data }); }
+  dice(t, seat, quando, { dopo = 0, ogni = 0 } = {}) { // parla solo un bot, e non più spesso di `ogni`
+    const tipo = this.tipo(t, seat), last = this.rt.get(t.id)?.last;
+    if (!tipo || Date.now() - (last.get('battuta') ?? 0) < ogni * this.speed) return false;
+    last.set('battuta', Date.now());
+    this.tutti(t, 'battuta', { seat, text: pick(tipo.dice[quando]), dopo });
+    return true;
+  }
+  tipo(t, seat) { const s = t.seats[seat]; return s?.bot ? tipoDi(s.name) : undefined; }
+  commenta(t) {
+    const c = colpo(t.match.hand);
+    if (!c) return;
+    const parla = [c.vittima, c.chi].filter(i => this.tipo(t, i)), chi = parla[randomInt(parla.length || 1)];
+    if (chi === undefined || !randomInt(2) || !this.dice(t, chi, chi === c.chi ? 'colpo' : 'botta', { dopo: 500, ogni: 9000 })) return;
+    if (chi === c.vittima && randomInt(100) < this.tipo(t, chi).permaloso * 50) this.tutti(t, 'lancio', { da: chi, a: c.chi, cosa: 'pomodoro', dopo: 1300 });
   }
 
   // ---------- ritmo ----------
@@ -208,7 +229,7 @@ export class Baretto {
     if (t.status === 'between') return BETWEEN * this.speed - since;
     if (h.phase === 'collect') return (h.g === 'scopa' ? 1400 : 1300) * this.speed;
     const s = t.seats[h.turn];
-    if (s.bot || s.left) return (650 + randomInt(700)) * this.speed;
+    if (s.bot || s.left) return (650 + randomInt(700)) * (this.tipo(t, h.turn)?.ritmo ?? 1) * this.speed;
     const waits = [];
     if (t.match.clock) waits.push(t.match.clock[h.turn] - since);
     if (t.opts.timer) waits.push(t.opts.timer * 1000 * this.speed - since);
@@ -230,7 +251,7 @@ export class Baretto {
   botPlays(t, seat, level) {
     const h = t.match.hand, rt = this.rt.get(t.id);
     this.botSign(t, seat);
-    const move = choose(h, level, t.n === 4 ? rt.hints.filter(x => x.seat === (seat + 2) % 4) : []);
+    const move = choose(h, level, t.n === 4 ? rt.hints.filter(x => x.seat === (seat + 2) % 4) : [], this.tipo(t, seat)?.indole);
     this.tick(t);
     playMove(t.match, { ...move, call: level > 1 ? callFor(h, move) : undefined });
     this.after(t);
@@ -242,10 +263,14 @@ export class Baretto {
   after(t) {
     const m = t.match;
     this.rt.get(t.id).turnAt = Date.now();
-    if (m.hand.phase !== 'over') return this.changed(t, { lobby: false });
+    if (m.hand.phase !== 'over') { this.changed(t, { lobby: false }); return this.commenta(t); }
     t.ready = [];
     if (m.over) this.finish(t); else t.status = 'between';
     this.changed(t);
+    if (m.over && m.winner >= 0) { // l'ultima parola
+      const bot = t.seats.map((_, i) => i).filter(i => this.tipo(t, i)), i = bot[randomInt(bot.length || 1)];
+      if (i !== undefined) this.dice(t, i, teamOf(t.n, i) === m.winner ? 'vinco' : 'perdo', { dopo: 1300 });
+    }
   }
 
   nextHand(t) {
@@ -488,7 +513,7 @@ const API = {
     if (t.status !== 'wait' || !Number.isInteger(m.seat) || m.seat < 0 || m.seat >= t.n) fail('Ora non si può');
     if (s?.pid === c.me) fail('Quello sei tu');
     if (s?.pid) this.send(s.pid, { ev: 'closed', data: { id: t.id, reason: 'Ti hanno fatto alzare dal tavolo' } });
-    t.seats[m.seat] = s ? null : this.bot(t);
+    t.seats[m.seat] = s ? null : this.bot(t, m.nome);
     this.changed(t);
   },
   start(c) {
@@ -549,6 +574,19 @@ const API = {
     if (!this.audience(t).has(c.me)) fail('Non sei a questo tavolo');
     const p = this.store.player(c.me);
     this.post(t, { pid: p.id, name: p.name, seat: this.seatOf(t, c.me), text: s, at: Date.now() });
+  },
+  // Si tira qualcosa a chi sta al tavolo. Un bot risponde, e se è permaloso ricambia.
+  lancia(c, m) {
+    const t = this.mine(c), da = this.seatOf(t, c.me), { a, cosa } = m;
+    if (!t.match) fail('Prima si comincia a giocare');
+    if (typeof cosa !== 'string' || !Object.hasOwn(LANCI, cosa)) fail('Questo non si può tirare');
+    if (!Number.isInteger(a) || a === da || !t.seats[a] || t.seats[a].left) fail('Lì non c’è nessuno');
+    this.limit(t, `lancio${da}`, 1200 * this.speed);
+    this.tutti(t, 'lancio', { da, a, cosa, dopo: 0 });
+    const tipo = this.tipo(t, a);
+    if (!tipo) return;
+    if (randomInt(10) < 7) this.dice(t, a, LANCI[cosa] ? 'bene' : 'male', { dopo: 900, ogni: 2500 });
+    if (LANCI[cosa] ? randomInt(4) === 0 : randomInt(100) < tipo.permaloso * 100) this.tutti(t, 'lancio', { da: a, a: da, cosa: LANCI[cosa] ? pick(['fiore', 'bacio', 'caffe']) : pick(['pomodoro', 'uovo', 'scarpa']), dopo: 1600 });
   },
   // La radio del tavolo: solo l'identificativo su Radio Browser e un nome. L'indirizzo lo cerca ogni browser da sé.
   radio(c, m) {

@@ -1,6 +1,6 @@
 // La scacchiera di dama e scacchi: stessa interfaccia del panno (Felt). Le case sono 64 bottoni,
 // i pezzi stanno in uno strato sopra e scivolano da una casa all'altra seguendo l'ultima mossa.
-import { h, avatar, toast } from './ui.js';
+import { h, volto, toast } from './ui.js';
 import { pieceUrl, pieceName, isWhite } from './pieces.js';
 import { play as sound } from './sound.js';
 
@@ -333,18 +333,19 @@ export class Board {
     if (seat === t.me) return this.obbligo ? 'devi mangiare' : 'tocca a te';
     return this.onPlay ? 'sta pensando' : 'muove';
   }
+  volto(seat) { return this.targhe[this.posti.indexOf(seat)]?.querySelector('.face'); }
   drawPlates() {
     const { t, v } = this;
     if (!v) return;
     this.posti.forEach((seat, k) => {
       const s = t.seats[seat], el = this.targhe[k], b = this.bubbles.get(seat);
       if (!s) return el.replaceChildren();
-      const card = this.onPlate && s.pid && seat !== t.me, meglio = this.vantaggio(seat), ord = 'PDNBRQ';
+      const card = this.onPlate && !s.left && seat !== t.me, meglio = this.vantaggio(seat), ord = 'PDNBRQ';
       const presi = [...(v.taken?.[seat] ?? [])].sort((x, y) => ord.indexOf(x.toUpperCase()) - ord.indexOf(y.toUpperCase()));
       el.classList.toggle('turno', v.phase === 'play' && v.turn === seat && !this.attesa);
       el.classList.toggle('via', !s.online && !s.left);
       el.replaceChildren(...[
-        h(card ? 'button.face' : 'span.face', { type: card ? 'button' : null, title: card ? `Scheda di ${s.name}` : null, onclick: card ? () => this.onPlate(s.pid) : null }, avatar(s.avatar, 42)),
+        h(card ? 'button.face' : 'span.face', { type: card ? 'button' : null, title: card ? s.name : null, 'aria-label': card ? `${s.name}: scheda e lanci` : null, onclick: card ? () => this.onPlate(seat) : null }, volto(s, 42)),
         h('div.chi', {}, h('b', {}, s.name), h('small', {}, [this.bianco(seat) ? 'Bianco' : 'Nero', this.stato(s, seat)].filter(Boolean).join(' · '))),
         t.clock ? h('div.tempo', { role: 'timer', 'aria-label': `Tempo di ${s.name}` }) : null,
         h('div.presi', presi.length ? { role: 'img', 'aria-label': `Ha mangiato: ${presi.map(p => pieceName(this.game, p, false).toLowerCase()).join(', ')}` } : {},

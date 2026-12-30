@@ -556,12 +556,12 @@ const pezziBianchi = () => { for (let q = 0; q < 64; q++) if (b[q] >= N && b[q] 
 const pezziNeri = () => { for (let q = 0; q < 64; q++) if (b[q] >= 8 + N && b[q] <= 8 + Q) return true; return false; };
 
 // Approfondisce un passo alla volta finché ha tempo e nodi; la posizione è già caricata.
-function pensa({ ms, nodi: max, prof, rumore }) {
+function pensa({ ms, nodi: max, prof, rumore, indole = 0 }) {
   tt ??= { b: new Int32Array(TT), m: new Int32Array(TT), v: new Int16Array(TT), p: new Int8Array(TT), f: new Uint8Array(TT) };
   tt.f.fill(0); storico.fill(0); killer.fill(0);
   const via = performance.now();
   nodi = 0; limite = max; scadenza = via + ms; stop = false;
-  let ordine = legali().map(m => ({ m, v: 0, extra: rumore ? Math.round((Math.random() - 0.5) * 2 * rumore) : 0 }));
+  let ordine = legali().map(m => ({ m, v: 0, extra: (rumore ? Math.round((Math.random() - 0.5) * 2 * rumore) : 0) + (mangia(m) >= 0 ? Math.round(indole * 12) : 0) })); // chi rischia cerca gli scambi
   let scelta = ordine[0].m, punti = 0, arrivo = 0;
   const l = FILE[0], w = PESI[0];
   ordine.forEach((x, i) => { l[i] = x.m; });
@@ -591,14 +591,14 @@ function pensa({ ms, nodi: max, prof, rumore }) {
   return { m: scelta, punti, prof: arrivo, nodi, ms: performance.now() - via };
 }
 
-export function choose(s, livello = 2, conti = null) { // `conti` raccoglie nodi e profondità, per le prove
+export function choose(s, livello = 2, indole = 0, conti = null) { // `conti` raccoglie nodi e profondità, per le prove
   const l = LIVELLI[livello] ?? LIVELLI[2], teoria = livello > 1 && apertura(s);
   if (teoria) return teoria;
   leggi(s);
   const mosse = legali();
   if (mosse.length === 1) return esterna(mosse[0]);
   if (Math.random() < l.svista) return esterna(mosse[(Math.random() * mosse.length) | 0]);
-  const r = pensa({ ...l, rumore: s.mosse < 10 ? Math.max(l.rumore, 10) : l.rumore, prof: livello === 2 && fase < 7 ? 8 : l.prof }); // con pochi pezzi si vede più lontano
+  const r = pensa({ ...l, indole, rumore: s.mosse < 10 ? Math.max(l.rumore, 10) : l.rumore, prof: livello === 2 && fase < 7 ? 8 : l.prof }); // con pochi pezzi si vede più lontano
   if (conti) Object.assign(conti, r);
   return esterna(r.m);
 }
