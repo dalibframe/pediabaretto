@@ -1,6 +1,6 @@
 # PediaBaretto
 
-Carte, dama e scacchi nel browser, anche dal telefono. Si gioca in due modi, con lo stesso codice:
+Carte, dama, scacchi e biliardo nel browser, anche dal telefono. Si gioca in due modi, con lo stesso codice:
 
 - **in LAN**: uno ospita sul suo PC con Node, gli altri entrano dalla stessa rete. Non serve internet.
 - **online**: le pagine stanno su GitHub Pages, il resto su Supabase. Nessun PC da tenere acceso.
@@ -40,6 +40,7 @@ Cosa c'è:
 
 - **Sei giochi di carte**: briscola e scopa in 2, 3 o 4; tressette in 2 o 4; scopone scientifico in 4; briscola chiamata in 5, con l'asta e il socio segreto; e il Trittico, una smazzata per gioco, vince chi ne prende due.
 - **Dama italiana e scacchi**, con orologio facoltativo, patta d'accordo e resa.
+- **Biliardo all'americana** (la palla 8), con l'effetto, la bianca in mano dopo un fallo e, a scelta, la buca da dichiarare per la 8.
 - **Tavoli**: pubblici o privati, con codice e QR, inviti anche a chi non è collegato, spettatori, tempo per mossa, varianti (accuse, napola, re bello, asso pigliatutto), rivincita.
 - **Bot** su tre livelli, per riempire i posti o sostituire chi se ne va o perde la linea.
 - **Come al bar**: i segni al compagno nella briscola a coppie, busso, striscio e volo a tressette, il pugno sul tavolo per chi dorme.
@@ -148,7 +149,7 @@ flowchart LR
 
 Tre livelli, ognuno ignaro di quello sopra:
 
-1. **Regole** (`cards.js`, `tricks.js`, `scopa.js`, `chiamata.js`, `dama.js`, `scacchi.js`): funzioni che lavorano sullo stato di una smazzata. Non sanno niente di rete, tempi o giocatori.
+1. **Regole** (`cards.js`, `tricks.js`, `scopa.js`, `chiamata.js`, `dama.js`, `scacchi.js`, `biliardo.js`): funzioni che lavorano sullo stato di una smazzata. Non sanno niente di rete, tempi o giocatori.
 2. **Partita** (`match.js`): mette in fila le smazzate fino al traguardo e prepara quello che ciascuno può vedere.
 3. **Sala** (`baretto.js`): persone, tavoli, inviti, timer, bot, salvataggi.
 
@@ -189,6 +190,7 @@ Supabase non tiene acceso un processo, quindi la sala non può vivere in memoria
 | `src/match.js` | punteggio, vista di ciascun giocatore, moviola |
 | `src/tricks.js`, `src/scopa.js` | regole: briscola e tressette, scopa e scopone |
 | `src/chiamata.js`, `src/dama.js`, `src/scacchi.js` | regole e bot di briscola chiamata, dama e scacchi |
+| `src/biliardo.js` | fisica, regole e bot del biliardo |
 | `src/bot.js` | i bot degli altri giochi di carte |
 | `src/caratteri.js` | carattere e battute dei bot, e che cosa si può lanciare |
 | `src/db.js` | archivio SQLite, per la LAN |
@@ -205,6 +207,7 @@ Supabase non tiene acceso un processo, quindi la sala non può vivere in memoria
 | `public/felt.js`, `public/cards.js` | il panno animato; il mazzo disegnato in SVG |
 | `public/aspetto.js`, `public/mazzi.js`, `public/panni.js` | la scelta di mazzo, panno e scacchiera; i mazzi regionali; le trame dei panni |
 | `public/board.js`, `public/pieces.js` | la scacchiera di dama e scacchi; i pezzi disegnati in SVG |
+| `public/biliardo.js`, `public/bilie.js` | il biliardo: mira, stecca, bilie in movimento; misure e disegni di tavolo e bilie |
 
 ## Come funziona, pezzo per pezzo
 
@@ -259,6 +262,14 @@ Il calcolo blocca il processo per quel tempo, e online tiene in attesa gli altri
 Ogni bot ha un'**indole** da -1 (prudente) a 1 (rischia), in `caratteri.js`. Alle carte sposta il voto di ogni mossa di una piccola parte della sua variabilità (`AZZARDO`), quindi conta solo tra mosse quasi equivalenti; nella chiamata alza o abbassa la soglia dell'asta; a scacchi e a dama cambia l'ordine di preferenza a parità di valore, o quasi. Quanto è forte lo decide sempre il livello scelto aprendo il tavolo.
 
 Battute e lanci sono eventi (`battuta`, `lancio`) mandati a chi è al tavolo in quel momento, con un ritardo `dopo` che il browser rispetta: così funzionano allo stesso modo online, dove il server non può aspettare.
+
+### Il biliardo
+
+Il browser manda solo il tiro: direzione, forza, effetto e, quando serve, dove mettere la bianca e la buca dichiarata. Il server calcola tutto il movimento in una volta (`simula`, pochi millisecondi), decide falli e turno e manda le traiettorie già pronte, che il browser anima soltanto. Così tutti vedono lo stesso tiro e nessuno può inventarsi una buca. Finché le bilie girano la partita è in fase `collect`, per la durata scritta in `pausa`.
+
+Nella moviola ogni tiro conserva il suo **esito**: se un domani si ritocca la fisica, le partite vecchie finiscono comunque com'erano finite. Le misure del tavolo stanno in due file, `src/biliardo.js` e `public/bilie.js`, e un test controlla che siano uguali.
+
+Il bot cerca i tiri diretti possibili, prova i migliori con la stessa fisica e poi sbaglia un po' la mira: di quanto lo decide il livello (`mano` e `polso`).
 
 ### Chi cade e chi se ne va
 
@@ -333,7 +344,7 @@ I test coprono le regole, partite casuali fino in fondo per ogni gioco e formato
 
 **Aggiungere un gioco**
 
-1. Un motore in `src/` con le funzioni `create`, `legal`, `play`, `advance` e `result`. `scopa.js` è l'esempio più semplice. Se esporta anche `view`, `clean` e `choose`, usa la sua vista, il suo controllo delle mosse e il suo bot: così fanno `chiamata.js`, `dama.js` e `scacchi.js`.
+1. Un motore in `src/` con le funzioni `create`, `legal`, `play`, `advance` e `result`. `scopa.js` è l'esempio più semplice. Se esporta anche `view`, `clean` e `choose`, usa la sua vista, il suo controllo delle mosse e il suo bot: così fanno `chiamata.js`, `dama.js`, `scacchi.js` e `biliardo.js`. Con `mescola` prepara lui quello che nelle carte è il mazzo (nel biliardo, l'ordine delle bilie nel triangolo).
 2. Una voce in `GAMES` e la scelta del motore in `engine()`, in `match.js`; lì anche i campi da mostrare in `view()`.
 3. L'istinto e il valore di una mano per i bot, in `bot.js`.
 4. Nome e descrizione in `public/ui.js`, la disposizione delle carte in `public/felt.js`, le regole scritte in `public/pages.js`.

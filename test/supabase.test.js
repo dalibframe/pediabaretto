@@ -7,6 +7,7 @@ import '../supabase/prepara.js';
 
 const { PGlite } = await import('@electric-sql/pglite').catch(() => ({}));
 const { comando, registra, canale, SALA } = await import('../supabase/functions/_shared/mondo.js');
+const { choose } = await import('../src/biliardo.js');
 const skip = PGlite ? false : 'manca @electric-sql/pglite: npm install';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -63,6 +64,7 @@ async function apri(speed = 0.004) {
         for (const c of cs) {
           const t = c.table;
           if (t.status === 'play' && t.hand.legal.length) { await c.ask('move', t.hand.legal[(Math.random() * t.hand.legal.length) | 0]); break; }
+          if (t.status === 'play' && t.hand.g === 'biliardo' && t.hand.phase === 'play' && t.hand.turn === t.me) { await c.ask('move', choose({ ...t.hand, opts: t.opts }, 3)); break; }
           if (t.status === 'between' && !t.ready.includes(c.id)) { await c.ask('ready'); break; }
           if (c.tra != null) { await wait(c.tra); await cs[(Math.random() * cs.length) | 0].ask('tick', { table: t.id }); break; }
         }
@@ -246,6 +248,23 @@ for (const game of ['dama', 'scacchi']) {
     assert.equal((await a.ask('ranking', { game })).length, 2);
   });
 }
+
+test('supabase: biliardo, due persone fino alla 8, poi un bot, resa e moviola', { skip }, async () => {
+  const s = await apri(0.001), a = await s.client('Ada'), b = await s.client('Bruno');
+  const id = await a.ask('create', { game: 'biliardo', n: 2, opts: { dichiara: true }, invite: [b.id] });
+  await b.ask('join', { table: id });
+  await a.ask('start');
+  await s.gioca([a, b]);
+  assert.match(a.table.result.motivo, /^La 8 /);
+  const [m] = await b.ask('history'), { frames } = await b.ask('replay', { match: m.id, round: 0 });
+  assert.deepEqual([m.game, m.ranked, frames.at(-1).phase], ['biliardo', true, 'over']);
+  await b.ask('leave').catch(() => {});
+  await a.ask('leave').catch(() => {});
+  await a.ask('create', { game: 'biliardo', n: 2, opts: { level: 1 }, now: true });
+  await s.gioca([a], c => c.table?.status === 'done' || c.table?.hand?.moveNo >= 4); // il bot tira quando il browser bussa
+  if (a.table.status !== 'done') { await a.ask('resa'); await a.posta(); }
+  assert.equal(a.table.status, 'done');
+});
 
 for (const [game, n] of [['chiamata', 5], ['scopone', 4]]) {
   test(`supabase: ${game}, due persone e i bot fino alla fine, moviola compresa`, { skip }, async () => {

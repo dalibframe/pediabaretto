@@ -4,6 +4,7 @@ import { h, avatar, toast, oops, dialog, choice, check, when, signed, GAMES, goa
 import { VOLTI } from './facce.js';
 import { cardUrl, AVATARS, SUITS } from './cards.js';
 import { pieceUrl } from './pieces.js';
+import { biliaUrl } from './bilie.js';
 import { resultTable, shareBox, teamName, SIGNS } from './table.js';
 import { apri as apriAspetto, seme } from './aspetto.js';
 
@@ -28,7 +29,7 @@ export function Login(done) {
     };
     root.replaceChildren(
       h('div.fan', { 'aria-hidden': 'true' }, [0, 10, 20, 30].map((c, i) => h('img', { src: cardUrl(c), alt: '', style: { '--r': `${(i - 1.5) * 13}deg`, '--x': `${(i - 1.5) * 52}px`, '--y': `${Math.abs(i - 1.5) * 13}px` } }))),
-      h('h1.sign', {}, 'PediaBaretto'), h('p.motto', {}, 'Carte, dama e scacchi'),
+      h('h1.sign', {}, 'PediaBaretto'), h('p.motto', {}, 'Carte, dama, scacchi e biliardo'),
       h('form.panel', { onsubmit: submit },
         h('div.tabs', { role: 'tablist' }, [[true, 'Sono nuovo'], [false, 'Ho già un posto']].map(([v, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(v === isNew), onclick: () => { isNew = v; draw(); } }, l))),
         h('label.field', {}, 'Nome', name),
@@ -49,7 +50,7 @@ export class Lobby {
     const input = h('input', { type: 'text', maxLength: 240, placeholder: 'Di’ qualcosa a tutti', 'aria-label': 'Messaggio per la sala', autocomplete: 'off' });
     this.root = h('main.lobby', {}, h('div.main', {}, this.back,
       h('section', {}, h('h2', {}, 'Apri un tavolo'), h('div.games', {}, Object.entries(GAMES).map(([k, g]) => h('button.game', { type: 'button', class: k, onclick: () => createBox(state, go, k) },
-        h('span.art', { 'aria-hidden': 'true' }, g.board ? g.pieces.map(p => h('img.piece', { src: pieceUrl(k, p), alt: '' })) : (k === 'trittico' ? [30, 6, 22] : [g.card, g.card === 6 || g.card === 9 ? g.card + 10 : g.card + 1]).map(c => h('img', { src: cardUrl(c), alt: '' }))), h('b', {}, g.name), h('small', {}, g.text))))),
+        h('span.art', { 'aria-hidden': 'true' }, g.board ? g.pieces.map(p => h('img.piece', { src: pieceUrl(k, p), alt: '' })) : g.bilie ? g.bilie.map(i => h('img.bilia', { src: biliaUrl(i), alt: '' })) : (k === 'trittico' ? [30, 6, 22] : [g.card, g.card === 6 || g.card === 9 ? g.card + 10 : g.card + 1]).map(c => h('img', { src: cardUrl(c), alt: '' }))), h('b', {}, g.name), h('small', {}, g.text))))),
       h('section', {}, h('h2', {}, 'Tavoli'), this.tables)),
     h('aside', {}, h('section.panel', {}, h('div.row.between', {}, h('h2', {}, 'Al baretto'), h('button.link', { type: 'button', onclick: () => shareBox(state) }, 'Fai entrare qualcuno')), this.people),
       h('section.panel.chat', {}, h('h2', {}, 'Chiacchiere'), this.lines, h('form', { onsubmit: e => { e.preventDefault(); const text = input.value.trim(); if (text) ask('say', { text }).catch(oops); input.value = ''; } }, input, h('button.primary', {}, 'Invia')))));
@@ -96,13 +97,14 @@ function createBox(state, go, game, guest = null) {
     body.replaceChildren(...[
       choice('Gioco', 'game', Object.entries(GAMES).map(([k, x]) => [k, x.name]), game, v => { game = v; draw(); }),
       g.players.length > 1 && choice('Giocatori', 'n', g.players.map(n => [n, n === 4 ? '4, a coppie' : String(n)]), o.n, v => { o.n = v; draw(); }),
-      g.targets.length > 1 ? choice(game === 'briscola' ? 'Vince chi arriva a' : game === 'chiamata' ? 'Quanto dura' : 'Si gioca a', 'target', g.targets.map(t => [t, `${t} ${g.unit[t === 1 ? 0 : 1]}`]), o.target, v => { o.target = v; }) : game === 'trittico' && h('p.muted', {}, 'Una smazzata di briscola, una di scopa, una di tressette. Chi vince due giochi vince il Trittico.'),
+      g.targets.length > 1 ? choice(game === 'briscola' || game === 'biliardo' ? 'Vince chi arriva a' : game === 'chiamata' ? 'Quanto dura' : 'Si gioca a', 'target', g.targets.map(t => [t, `${t} ${g.unit[t === 1 ? 0 : 1]}`]), o.target, v => { o.target = v; }) : game === 'trittico' && h('p.muted', {}, 'Una smazzata di briscola, una di scopa, una di tressette. Chi vince due giochi vince il Trittico.'),
       g.board ? choice('Orologio', 'clock', [[0, 'Con calma'], [15, '15 minuti a testa'], [10, '10 minuti'], [5, '5 minuti']], o.clock, v => { o.clock = v; })
-        : choice('Tempo per mossa', 'timer', [[0, 'Con calma'], [60, '60 secondi'], [30, '30 secondi']], o.timer, v => { o.timer = v; }),
-      choice(g.board ? 'Se giochi col bot' : 'Bot', 'level', [[1, 'Tranquilli'], [2, 'Svegli'], [3, 'Spietati']], o.level, v => { o.level = v; }),
+        : choice(game === 'biliardo' ? 'Tempo per tiro' : 'Tempo per mossa', 'timer', [[0, 'Con calma'], [60, '60 secondi'], [30, '30 secondi']], o.timer, v => { o.timer = v; }),
+      choice(g.board || game === 'biliardo' ? 'Se giochi col bot' : 'Bot', 'level', [[1, 'Tranquilli'], [2, 'Svegli'], [3, 'Spietati']], o.level, v => { o.level = v; }),
       h('details', {}, h('summary', {}, 'Varianti'),
         game === 'tressette' || game === 'trittico' ? check('Accuse', 'Napoletana e buongioco valgono punti', o.accuse, v => { o.accuse = v; }) : null,
         game === 'scopa' || game === 'trittico' || game === 'scopone' ? [check('Napola', `Asso, due e tre di ${SUITS[0]}: 3 punti, e uno in più per ogni carta di seguito`, o.napola, v => { o.napola = v; }), check('Re bello', `Il re di ${SUITS[0]} vale un punto`, o.rebello, v => { o.rebello = v; }), game !== 'scopone' && check('Asso pigliatutto', 'L’asso prende tutta la tavola, ma non fa scopa', o.asso, v => { o.asso = v; })] : null,
+        game === 'biliardo' ? check('Dichiara la buca', 'Prima di tirare la 8 si dice in quale buca va: se cade in un’altra si perde', o.dichiara, v => { o.dichiara = v; }) : null,
         check('Tavolo privato', 'Si entra solo con invito o codice', o.private, v => { o.private = v; })),
       others.length ? h('fieldset.choice', {}, h('legend', {}, 'Invita subito'), others.map(p => h('label', {}, h('input', { type: 'checkbox', checked: pick.has(p.id), onchange: e => (e.target.checked ? pick.add(p.id) : pick.delete(p.id)) }), h('span', {}, avatar(p.avatar, 22), p.name)))) : null,
       h('div.row.end', {}, guest ? null : h('button.ghost', { type: 'button', onclick: () => send(true) }, 'Gioca subito coi bot'), h('button.primary', { type: 'button', onclick: () => send(false) }, guest ? 'Manda la sfida' : 'Apri il tavolo'))].filter(Boolean));
@@ -220,6 +222,10 @@ export function Rules() {
       h('p', {}, h('b', {}, 'En passant: '), 'se un pedone avanza di due e si ferma accanto a un tuo pedone, puoi mangiarlo come se avesse fatto un passo solo, ma subito. ', h('b', {}, 'Promozione: '), 'il pedone che arriva in fondo diventa donna, torre, alfiere o cavallo, a scelta.'),
       h('p', {}, h('b', {}, 'Patta: '), 'per accordo, per stallo (chi deve muovere non può, ma non è sotto scacco), se i pezzi rimasti non bastano a dare matto, alla terza volta della stessa posizione, dopo cinquanta mosse a testa senza mangiare né muovere pedoni.'),
       h('p', {}, h('b', {}, 'Orologio e resa: '), 'con l’orologio ognuno ha i suoi minuti per tutta la partita e chi li finisce perde, a meno che all’altro non restino pezzi per dare matto: allora è patta. Chi si arrende o si alza dal tavolo perde.')),
+    h('section.panel', {}, h('h2', {}, 'Biliardo'), h('p', {}, 'All’americana, con quindici bilie numerate: le piene dall’1 al 7, le mezze dal 9 al 15 e la 8, nera. Chi spacca mette la bianca dove vuole dietro la linea. Il primo che imbuca una bilia dopo la spaccata prende quel gruppo, e all’altro va l’altro. Chi imbuca una delle sue continua; finite le sue, tira alla 8 e se la imbuca vince.'),
+      h('p', {}, h('b', {}, 'È fallo '), 'se la bianca va in buca, se non tocca niente o tocca per prima una bilia che non è tua (o la 8, quando non è ora), e se dopo il tocco nessuna bilia va in buca né arriva a una sponda. Anche una spaccata troppo debole è fallo: ci vuole una bilia in buca o quattro alla sponda. Dopo un fallo l’altro mette la bianca dove vuole.'),
+      h('p', {}, h('b', {}, 'La 8: '), 'se cade spaccando torna sul tavolo. Se la imbuchi prima del tempo, o insieme a un fallo, hai perso. Con la variante «Dichiara la buca» devi anche dire prima dove va.'),
+      h('p', {}, h('b', {}, 'Come si tira: '), 'tocca il tavolo per mirare e trascina per aggiustare; poi tira indietro la stecca e lasciala. Riportandola in cima non si tira. Sulla bilia dell’effetto scegli dove colpire: sopra la bianca segue, sotto torna indietro, di lato cambia il rimbalzo sulle sponde. Da tastiera: frecce per mira e forza (con Maiusc più fini), Invio per tirare.')),
     h('section.panel', {}, h('h2', {}, 'I bot'), h('p', {}, 'Alle carte non vedono le tue: immaginano centinaia di mani possibili con quello che è uscito e scelgono la mossa che in media rende di più. Il carattere conta quando due mosse si equivalgono, o quasi: chi è prudente prende la più sicura, chi ama il rischio l’altra. Quanto sono forti lo decidi tu aprendo il tavolo.'),
       h('ul.tipi', {}, Object.entries(VOLTI).map(([name, x]) => h('li', {}, volto({ bot: true, name }, 58), h('div', {}, h('b', {}, name), h('small', {}, x.tipo), h('p', {}, x.motto))))),
       h('p', {}, 'Se ti alzi o cade la linea, un bot gioca al tuo posto finché non torni.')),

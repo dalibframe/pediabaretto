@@ -89,6 +89,7 @@ export const GAMES = {
   chiamata:  { name: 'Briscola chiamata', players: [5], targets: [3, 5, 10], target: 5,  unit: ['smazzata', 'smazzate'], card: 20, text: 'In cinque, con l’asta e il socio segreto' },
   dama:      { name: 'Dama',      players: [2],       targets: [1],          target: 1,  board: true, pieces: ['D', 'p'], text: 'Italiana: mangiare è obbligatorio' },
   scacchi:   { name: 'Scacchi',   players: [2],       targets: [1],          target: 1,  board: true, pieces: ['K', 'q'], text: 'Con l’orologio, o con calma' },
+  biliardo:  { name: 'Biliardo',  players: [2],       targets: [1, 2, 3],    target: 1,  unit: ['partita', 'partite'], bilie: [3, 8, 11], text: 'All’americana: piene, mezze e la 8 per ultima' },
 };
 export const punti = scores => scores.map(x => (x === 0.5 ? '½' : `${x}`.replace('-', '−'))).join(scores.length > 4 ? ' · ' : ' a ');
-export const goal = (game, target) => (GAMES[game].board ? 'partita secca' : `${game === 'chiamata' ? 'in' : 'a'} ${target} ${GAMES[game].unit[target === 1 ? 0 : 1]}`);
+export const goal = (game, target) => (GAMES[game].board || (game === 'biliardo' && target === 1) ? 'partita secca' : `${game === 'chiamata' ? 'in' : 'a'} ${target} ${GAMES[game].unit[target === 1 ? 0 : 1]}`);

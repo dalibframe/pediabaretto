@@ -20,6 +20,8 @@ export const BADGES = {
   spietati:   { name: 'Uomo contro macchina', text: 'Vinto contro soli bot spietati', test: c => c.won && c.seats.every(s => s.team === c.team || (s.bot && s.level === 3)) },
   matto:      { name: 'Scacco matto',     text: 'Una partita a scacchi vinta dando matto', test: c => c.won && c.rounds.some(r => r.g === 'scacchi' && r.result?.motivo === 'Scacco matto') },
   damone:     { name: 'Mangiatutto',      text: 'Una partita a dama vinta senza lasciare pezzi all’avversario', test: c => c.won && c.rounds.some(r => r.g === 'dama' && r.result?.motivo === 'Pezzi finiti') },
+  stecca:     { name: 'Stecca d’oro',     text: 'Cinque bilie di fila a biliardo, senza mai lasciare il tavolo', test: c => wonRounds(c, 'biliardo').some(r => rowOf(r, 'Serie migliore').values[c.team] >= 5) },
+  ferma:      { name: 'Mano ferma',       text: 'Una partita a biliardo vinta imbucando la 8', test: c => wonRounds(c, 'biliardo').some(r => r.result.motivo === 'La 8 in buca' && r.result.points[c.team]) },
   habitue:    { name: 'Sedia riservata',  text: 'Cinquanta partite giocate', test: c => c.played >= 50 },
 };
 

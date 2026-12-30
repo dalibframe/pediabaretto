@@ -227,7 +227,7 @@ export class Baretto {
   delay(t, rt) {
     const since = Date.now() - rt.turnAt, h = t.match.hand;
     if (t.status === 'between') return BETWEEN * this.speed - since;
-    if (h.phase === 'collect') return (h.g === 'scopa' ? 1400 : 1300) * this.speed;
+    if (h.phase === 'collect') return (h.pausa || (h.g === 'scopa' ? 1400 : 1300)) * this.speed;
     const s = t.seats[h.turn];
     if (s.bot || s.left) return (650 + randomInt(700)) * (this.tipo(t, h.turn)?.ritmo ?? 1) * this.speed;
     const waits = [];
@@ -421,6 +421,7 @@ function options(game, n, o = {}) {
   if (game === 'scopa' || game === 'trittico') Object.assign(out, { napola: !!o.napola, rebello: !!o.rebello, asso: !!o.asso });
   if (game === 'scopone') Object.assign(out, { scopone: true, napola: !!o.napola, rebello: !!o.rebello });
   if (game === 'tressette' || game === 'trittico') out.accuse = !!o.accuse;
+  if (game === 'biliardo') out.dichiara = !!o.dichiara;
   if (g.board) Object.assign(out, { timer: 0, clock: [0, 5, 10, 15].includes(o.clock) ? o.clock : 0 }); // minuti a testa per tutta la partita
   return out;
 }
@@ -534,7 +535,7 @@ const API = {
   },
   resa(c) {
     const t = this.mine(c);
-    if (t.status !== 'play' || !GAMES[t.game].board) fail('Ora non si può');
+    if (t.status !== 'play' || !(GAMES[t.game].board || GAMES[t.game].resa)) fail('Ora non si può');
     this.end(t, 1 - this.seatOf(t, c.me), 'Abbandono');
   },
   patta(c) { // si propone; se l'ha già proposta l'altro, si accetta

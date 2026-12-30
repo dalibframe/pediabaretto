@@ -4,6 +4,8 @@ import { toSvg } from './qr.js';
 import { h, avatar, volto, icon, toast, oops, dialog, confirmBox, copy, signed, GAMES, goal, punti } from './ui.js';
 import { Felt, VALORI } from './felt.js';
 import { Board } from './board.js';
+import { Biliardo } from './biliardo.js';
+import { biliaUrl } from './bilie.js';
 import { cardUrl, cardName, suitUrl, SUITS } from './cards.js';
 import { play as sound, isMuted, toggleMute } from './sound.js';
 import { bottone as radio } from './radio.js';
@@ -11,7 +13,8 @@ import { VOLTI } from './facce.js';
 import { COSE, cosaUrl, lancia } from './lanci.js';
 import { bottone as aspetto, apri as apriAspetto, seme } from './aspetto.js';
 
-const PHRASES = ['Bella!', 'Mannaggia!', 'Muoviti!', 'Che fortuna…', 'Carico!', 'Te l’avevo detto', 'Ci sto', 'Offri tu'], MOSSE = ['Bella mossa!', 'Mannaggia!', 'Muoviti!', 'Non l’avevo vista', 'Te l’avevo detto', 'Ci penso…', 'Tutto calcolato', 'Offri tu'];
+const PHRASES = ['Bella!', 'Mannaggia!', 'Muoviti!', 'Che fortuna…', 'Carico!', 'Te l’avevo detto', 'Ci sto', 'Offri tu'], MOSSE = ['Bella mossa!', 'Mannaggia!', 'Muoviti!', 'Non l’avevo vista', 'Te l’avevo detto', 'Ci penso…', 'Tutto calcolato', 'Offri tu'], TIRI = ['Bel colpo!', 'Mannaggia!', 'Muoviti!', 'Che fortuna…', 'Tutto calcolato', 'Te l’avevo detto', 'Passami il gesso', 'Offri tu'];
+const superficie = game => (game === 'biliardo' ? Biliardo : GAMES[game].board ? Board : Felt);
 export const SIGNS = {
   asso: ['😗', 'Asso', 'labbra strette'], tre: ['😏', 'Tre', 'bocca storta'], re: ['🙄', 'Re', 'occhi al cielo'],
   cavallo: ['🤷', 'Cavallo', 'alzata di spalle'], fante: ['😛', 'Fante', 'punta della lingua'], niente: ['😐', 'Niente', 'faccia da funerale'],
@@ -51,7 +54,9 @@ export class TableScreen {
     this.go = go;
     this.game = state.table.game;
     this.board = !!GAMES[this.game].board;
-    this.felt = new (this.board ? Board : Felt)({ game: state.table.game, onPlay: m => ask('move', { ...m, call: this.call }).then(() => { this.call = null; }).catch(oops), onPlate: seat => this.targa(seat) });
+    this.biliardo = this.game === 'biliardo';
+    const frasi = this.biliardo ? TIRI : this.board ? MOSSE : PHRASES;
+    this.felt = new (superficie(this.game))({ game: state.table.game, onPlay: m => ask('move', { ...m, call: this.call }).then(() => { this.call = null; }).catch(oops), onPlate: seat => this.targa(seat) });
     this.score = h('div.score');
     this.title = h('div.tname');
     this.tools = h('div.tools');
@@ -60,9 +65,9 @@ export class TableScreen {
     this.lines = h('div.lines');
     this.chatInput = h('input', { type: 'text', maxLength: 160, placeholder: 'Scrivi al tavolo', 'aria-label': 'Messaggio al tavolo', autocomplete: 'off' });
     this.drawer = h('aside.drawer', { hidden: true }, h('header', {}, h('h2', {}, 'Al tavolo'), h('button.link', { type: 'button', onclick: apriAspetto }, 'Aspetto'), h('button.x', { type: 'button', 'aria-label': 'Chiudi', onclick: () => this.toggleChat(false) }, '×')),
-      this.lines, h('div.chips', {}, (this.board ? MOSSE : PHRASES).map(p => h('button', { type: 'button', onclick: () => this.talk(p) }, p))),
+      this.lines, h('div.chips', {}, frasi.map(p => h('button', { type: 'button', onclick: () => this.talk(p) }, p))),
       h('form', { onsubmit: e => { e.preventDefault(); const x = this.chatInput.value.trim(); if (x) this.talk(x); this.chatInput.value = ''; } }, this.chatInput, h('button.primary', {}, 'Invia')));
-    this.quick = h('div.quick', { hidden: true, role: 'group', 'aria-label': 'Frasi veloci' }, h('button.tira', { type: 'button', onclick: () => this.targa() }, h('img', { src: cosaUrl('pomodoro'), alt: '', width: 24, height: 24 }), 'Tira!'), (this.board ? MOSSE : PHRASES).map(p => h('button', { type: 'button', onclick: () => this.talk(p) }, p)));
+    this.quick = h('div.quick', { hidden: true, role: 'group', 'aria-label': 'Frasi veloci' }, h('button.tira', { type: 'button', onclick: () => this.targa() }, h('img', { src: cosaUrl('pomodoro'), alt: '', width: 24, height: 24 }), 'Tira!'), frasi.map(p => h('button', { type: 'button', onclick: () => this.talk(p) }, p)));
     this.felt.root.append(this.actions, this.over);
     this.strato = h('div.lanci', { 'aria-hidden': 'true' });
     this.root = h('section.table', {}, h('header.bar', {}, h('button.back', { type: 'button', onclick: () => go('') }, '‹ Sala'), this.title, this.score, this.tools), h('div.stage', {}, this.felt.root, this.quick, this.drawer), this.strato);
@@ -79,7 +84,7 @@ export class TableScreen {
     this.root.classList.toggle('playing', !!t.hand);
     this.quick.hidden = !t.hand || !this.drawer.hidden; // la chat aperta ha già le stesse frasi
     this.title.replaceChildren(h('b', {}, t.name), h('small', {}, `${GAMES[t.game].name}, ${goal(t.game, t.target)}${t.watchers ? ` · ${t.watchers} a guardare` : ''}`));
-    this.score.replaceChildren(...(this.board ? [] : t.scores ?? []).map((s, team) => h('span', { class: this.mine(team) ? 'us' : null }, h('small', {}, teamName(t.seats, t.n, team, this.state.me.id)), h('b', {}, `${s}`.replace('-', '−')))));
+    this.score.replaceChildren(...(this.board || (this.biliardo && t.target === 1) ? [] : t.scores ?? []).map((s, team) => h('span', { class: this.mine(team) ? 'us' : null }, h('small', {}, teamName(t.seats, t.n, team, this.state.me.id)), h('b', {}, `${s}`.replace('-', '−')))));
     this.score.classList.toggle('five', t.n === 5);
     if (!t.hand) this.felt.clear(); else this.felt.render(t);
     if (old) this.felt.effects(old, t);
@@ -152,7 +157,7 @@ export class TableScreen {
   drawActions() {
     const { t } = this, v = t.hand, kids = [];
     if (t.status === 'play' && v && t.me >= 0) {
-      const mine = v.turn === t.me;
+      const rotola = this.biliardo && v.phase !== 'play', mine = v.turn === t.me && !rotola;
       if (mine) kids.push(h('span.yours', {}, 'Tocca a te'));
       if (mine && v.g === 'tressette' && t.n === 4 && !v.trick.length) {
         for (const [k, tip] of [['busso', 'gioca la tua più alta'], ['striscio', 'ne ho altre'], ['volo', 'è l’ultima']]) {
@@ -161,19 +166,19 @@ export class TableScreen {
       }
       if (v.g === 'briscola' && t.n === 4) kids.push(h('button.chip', { type: 'button', onclick: () => this.signMenu() }, 'Fai un segno'));
       if (mine && t.canHint) kids.push(h('button.chip', { type: 'button', onclick: () => ask('hint').then(m => this.hint(m)).catch(oops) }, 'Cosa faresti?'));
-      if (this.board) {
+      if (this.board || this.biliardo) {
         const offerta = v.patta === 1 - t.me;
-        kids.push(h('button.chip', { type: 'button', disabled: v.patta === t.me, class: offerta ? 'offer' : null, onclick: () => ask('patta').catch(oops) }, offerta ? 'Accetta la patta' : v.patta === t.me ? 'Patta proposta' : 'Proponi patta'),
-          h('button.chip', { type: 'button', onclick: async () => { if (await confirmBox('Ti arrendi?', 'La partita vale come persa.', 'Mi arrendo')) ask('resa').catch(oops); } }, 'Arrenditi'));
+        if (this.board) kids.push(h('button.chip', { type: 'button', disabled: v.patta === t.me, class: offerta ? 'offer' : null, onclick: () => ask('patta').catch(oops) }, offerta ? 'Accetta la patta' : v.patta === t.me ? 'Patta proposta' : 'Proponi patta'));
+        kids.push(h('button.chip', { type: 'button', onclick: async () => { if (await confirmBox('Ti arrendi?', 'La partita vale come persa.', 'Mi arrendo')) ask('resa').catch(oops); } }, 'Arrenditi'));
       }
       const s = t.seats[v.turn];
-      if (!mine && s?.pid && !s.left && s.online && v.phase !== 'over') kids.push(h('button.chip', { type: 'button', onclick: () => ask('wake').then(() => sound('knock')).catch(oops) }, `Sveglia ${s.name}`));
+      if (!mine && s?.pid && !s.left && s.online && v.phase !== 'over' && !rotola) kids.push(h('button.chip', { type: 'button', onclick: () => ask('wake').then(() => sound('knock')).catch(oops) }, `Sveglia ${s.name}`));
     }
     this.actions.replaceChildren(...kids);
-    this.actions.style.bottom = this.board ? '' : `${this.felt.g ? this.felt.g.H - (this.felt.handTop ?? 0) + 14 : 0}px`;
+    this.actions.style.bottom = this.board || this.biliardo ? '' : `${this.felt.g ? this.felt.g.H - (this.felt.handTop ?? 0) + 14 : 0}px`;
   }
   hint(m) {
-    if (this.board) return this.felt.hint(m);
+    if (this.board || this.biliardo) return this.felt.hint(m);
     if (m.card == null) return toast(m.passo ? 'Io passerei' : m.chiama ? `Io chiamerei ${VALORI[m.chiama].toLowerCase()}` : `Io direi ${SUITS[m.seme]}`);
     const el = this.felt.els.get(`c${m.card}`);
     el?.classList.add('advice');
@@ -211,7 +216,7 @@ export class TableScreen {
     };
     const seats = t.n === 4 ? h('div.teams', {}, [0, 1].map(k => h('div', {}, h('h3', {}, k ? 'Seconda coppia' : 'Prima coppia'), h('ul.seats', {}, seat(k), seat(k + 2))))) : h('ul.seats', {}, t.seats.map((_, i) => seat(i)));
     const others = this.state.lobby.players.filter(p => p.id !== this.state.me.id && !t.seats.some(s => s?.pid === p.id)).sort((a, b) => b.online - a.online).slice(0, 12);
-    const variants = [t.opts.accuse && 'accuse', t.opts.napola && 'napola', t.opts.rebello && 're bello', t.opts.asso && 'asso pigliatutto', t.opts.timer && `${t.opts.timer} secondi a mossa`, t.opts.clock && `${t.opts.clock} minuti a testa`, t.opts.private && 'tavolo privato'].filter(Boolean);
+    const variants = [t.opts.accuse && 'accuse', t.opts.dichiara && 'la buca della 8 dichiarata', t.opts.napola && 'napola', t.opts.rebello && 're bello', t.opts.asso && 'asso pigliatutto', t.opts.timer && `${t.opts.timer} secondi a mossa`, t.opts.clock && `${t.opts.clock} minuti a testa`, t.opts.private && 'tavolo privato'].filter(Boolean);
     this.sent ??= new Set();
     return [
       h('h2', {}, t.me < 0 ? 'Si aspetta che comincino' : free ? 'Chi si siede?' : 'Ci siete tutti'),
@@ -222,7 +227,7 @@ export class TableScreen {
         onclick: e => { const b = e.currentTarget; ask('invite', { pid: p.id }).then(() => { this.sent.add(p.id); b.disabled = true; toast(p.online ? `Invito mandato a ${p.name}` : `${p.name} troverà l’invito appena entra`); }).catch(oops); },
       }, avatar(p.avatar, 24, p.online ? '' : 'off'), p.name)))) : null,
       t.code ? h('button.link', { type: 'button', onclick: () => shareBox(this.state, t.code) }, `Fai entrare qualcuno col codice ${t.code}`) : null,
-      owner ? h('button.primary.big', { type: 'button', onclick: () => ask('start').catch(oops) }, free ? (free === 1 ? 'Metti un bot e comincia' : `Metti ${free} bot e comincia`) : this.board ? 'Comincia' : 'Dai le carte') : h('p.muted', {}, this.board ? 'Comincia chi ha aperto il tavolo.' : 'Le carte le dà chi ha aperto il tavolo.'),
+      owner ? h('button.primary.big', { type: 'button', onclick: () => ask('start').catch(oops) }, free ? (free === 1 ? 'Metti un bot e comincia' : `Metti ${free} bot e comincia`) : this.board || this.biliardo ? 'Comincia' : 'Dai le carte') : h('p.muted', {}, this.board || this.biliardo ? 'Comincia chi ha aperto il tavolo.' : 'Le carte le dà chi ha aperto il tavolo.'),
     ];
   }
 
@@ -242,6 +247,7 @@ export class TableScreen {
     this.count = setInterval(tick, 500);
     const c = r.chiamata, noi = c && t.me >= 0 && r.points[t.me] > 0;
     if (c) return [h('h2', {}, t.me < 0 ? (c.vinta ? 'Chiamata riuscita' : 'Chiamata battuta') : noi ? 'Smazzata vinta' : 'Smazzata persa'), resultTable(r, this.names()), this.readyButton('Avanti'), left];
+    if (this.biliardo) return [h('h2', {}, this.mine(best) ? 'Partita tua' : `Partita a ${this.names()[best]}`), h('p', {}, `${r.motivo}.`), resultTable(r, this.names()), this.readyButton('Avanti'), left];
     return [h('h2', {}, tie ? (t.hand.g === 'briscola' ? 'Pari e patta' : 'Smazzata pari') : this.mine(best) ? 'Smazzata vostra'.replace('vostra', t.n === 4 ? 'vostra' : 'tua') : `Smazzata a ${this.names()[best]}`), resultTable(r, this.names()), this.readyButton('Avanti'), left];
   }
 
@@ -261,7 +267,7 @@ export class TableScreen {
   }
   party() {
     if (calm.matches) return;
-    const box = h('div.party', {}, Array.from({ length: 46 }, (_, i) => h('img', { src: suitUrl(i % 4), alt: '', style: { left: `${Math.random() * 100}%`, width: `${18 + Math.random() * 26}px`, 'animation-delay': `${Math.random() * 1.6}s`, 'animation-duration': `${2.4 + Math.random() * 2}s`, '--spin': `${Math.random() * 720 - 360}deg` } })));
+    const box = h('div.party', {}, Array.from({ length: 46 }, (_, i) => h('img', { src: this.biliardo ? biliaUrl(1 + (i % 15)) : suitUrl(i % 4), alt: '', style: { left: `${Math.random() * 100}%`, width: `${18 + Math.random() * 26}px`, 'animation-delay': `${Math.random() * 1.6}s`, 'animation-duration': `${2.4 + Math.random() * 2}s`, '--spin': `${Math.random() * 720 - 360}deg` } })));
     this.felt.root.append(box);
     setTimeout(() => box.remove(), 6500);
   }
@@ -295,10 +301,10 @@ export class Replay {
       this.d = await ask('replay', { match: this.match, round: this.round });
     } catch (e) { oops(e); return this.go('storico'); }
     if (this.gone) return;
-    this.felt = new (GAMES[this.d.game].board ? Board : Felt)();
+    this.felt = new (superficie(this.d.game))();
     this.stage.append(this.felt.root);
     this.range.max = this.d.frames.length - 1;
-    this.label.textContent = GAMES[this.d.game].board ? GAMES[this.d.game].name : `${GAMES[this.d.game].name}, smazzata ${this.round + 1} di ${this.d.rounds}`;
+    this.label.textContent = GAMES[this.d.game].board ? GAMES[this.d.game].name : `${GAMES[this.d.game].name}, ${this.d.game === 'biliardo' ? 'partita' : 'smazzata'} ${this.round + 1} di ${this.d.rounds}`;
     if (this.d.rounds > 1) this.rounds.replaceChildren(...Array.from({ length: this.d.rounds }, (_, i) => h('button', { type: 'button', 'aria-pressed': String(i === this.round), onclick: () => this.go(`moviola/${this.match}/${i}`) }, i + 1)));
     this.show(0);
     this.start();
@@ -308,14 +314,16 @@ export class Replay {
     this.i = Math.max(0, Math.min(this.d.frames.length - 1, i));
     this.range.value = this.i;
     const hand = this.d.frames[this.i], t = { id: 'moviola', n: this.d.n, me: -1, game: this.d.game, handNo: 1, hand, turnLeft: null, seats: this.d.seats.map(s => ({ ...s, online: true, left: false })) }, old = this.felt.t;
+    this.felt.fermo = !this.timer; // scorrendo a mano, i tiri del biliardo non si rivedono
     this.felt.render(t);
     if (this.timer && old) this.felt.effects(old, t);
   }
   start() {
     if (this.i >= this.d.frames.length - 1) this.show(0);
     this.playBtn.textContent = 'Pausa';
-    this.timer = setInterval(() => { if (this.i >= this.d.frames.length - 1) this.pause(); else this.show(this.i + 1); }, 1050);
+    const attende = () => { this.timer = setTimeout(() => { if (this.i >= this.d.frames.length - 1) return this.pause(); this.show(this.i + 1); attende(); }, this.felt.durata?.(this.d.frames[this.i]) ?? 1050); };
+    attende();
   }
-  pause() { clearInterval(this.timer); this.timer = null; this.playBtn.textContent = 'Avvia'; }
+  pause() { clearTimeout(this.timer); this.timer = null; this.playBtn.textContent = 'Avvia'; }
   destroy() { this.gone = true; this.pause(); this.felt?.destroy(); }
 }
