@@ -51,19 +51,19 @@ Serve un progetto [Supabase](https://supabase.com) (basta il piano gratuito) e N
 **1. Supabase.** Il codice del progetto è nell'indirizzo della dashboard (`supabase.com/dashboard/project/<codice>`).
 
 ```sh
-npx supabase login
-npx supabase link --project-ref <codice>
-npx supabase db push                                         # crea le tabelle
-npx supabase secrets set BARETTO_CODICE=<codice-d-invito>    # chi ce l'ha può registrarsi
+npx supabase@3 login
+npx supabase@3 link <codice>
+npx supabase@3 db push --remote                              # crea le tabelle
+npx supabase@3 secrets set BARETTO_CODICE=<codice-d-invito>  # chi ce l'ha può registrarsi
 npm run supabase                                             # pubblica la funzione
 ```
 
-Il codice d'invito sceglilo lungo: è l'unica cosa che tiene fuori gli estranei. Per chiudere le registrazioni: `npx supabase secrets unset BARETTO_CODICE`.
+Il codice d'invito sceglilo lungo: è l'unica cosa che tiene fuori gli estranei. Per chiudere le registrazioni: `npx supabase@3 secrets unset BARETTO_CODICE`.
 
 Nella dashboard, poi:
 
 - *Authentication → Sign In / Providers*: spegni **Allow new users to sign up**
-- *Realtime → Settings*: spegni **Allow public access**
+- *Realtime → Settings*: spegni **Allow public access to channels**
 
 **2. GitHub.** In *Settings → Pages* scegli **GitHub Actions** come sorgente. In *Settings → Secrets and variables → Actions → Variables* aggiungi:
 
@@ -74,7 +74,7 @@ Nella dashboard, poi:
 
 Sono valori pubblici, che finiscono nel browser. La chiave *secret* invece non va messa da nessuna parte: la funzione la riceve già da Supabase.
 
-**3. Pubblica.** *Actions → Pages → Run workflow*. Da lì in poi le pagine si aggiornano a ogni push su `main`; la funzione con `npm run supabase`, le tabelle con `npx supabase db push`.
+**3. Pubblica.** *Actions → Pages → Run workflow*. Da lì in poi le pagine si aggiornano a ogni push su `main`; la funzione con `npm run supabase`, le tabelle con `npx supabase@3 db push --remote`.
 
 Cose da sapere:
 

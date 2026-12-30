@@ -24,7 +24,8 @@ jobs:
         env:
           URL: ${{ vars.SUPABASE_URL }}
           KEY: ${{ vars.SUPABASE_KEY }}
-        run: jq -rn '"export default " + ({ url: env.URL, key: env.KEY } | tojson) + ";"' > public/config.js
+        run: |
+          jq -rn '"export default " + ({ url: env.URL, key: env.KEY } | tojson) + ";"' > public/config.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
